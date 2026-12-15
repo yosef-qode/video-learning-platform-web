@@ -1,0 +1,294 @@
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import type {
+  ContactMessage,
+  Course,
+  CourseSummary,
+  CourseWithDetails,
+  Instructor,
+  Lecture,
+  LectureKind,
+  Plan,
+  Section,
+  Student,
+  Subject,
+  Subscription,
+} from "./types";
+
+type Row = Record<string, unknown>;
+
+const str = (value: unknown, fallback = "") => (typeof value === "string" ? value : fallback);
+const num = (value: unknown, fallback = 0) => (typeof value === "number" ? value : Number(value ?? fallback));
+
+function toSubject(row: Row): Subject {
+  return {
+    id: str(row.id),
+    slug: str(row.slug),
+    nameAr: str(row.name_ar),
+    nameEn: str(row.name_en),
+    year: num(row.year),
+  };
+}
+
+function toInstructor(row: Row): Instructor {
+  return {
+    id: str(row.id),
+    nameAr: str(row.name_ar),
+    nameEn: str(row.name_en),
+    titleAr: str(row.title_ar),
+    titleEn: str(row.title_en),
+    bioAr: str(row.bio_ar),
+    bioEn: str(row.bio_en),
+  };
+}
+
+function toCourse(row: Row): Course {
+  return {
+    id: str(row.id),
+    slug: str(row.slug),
+    subjectId: str(row.subject_id),
+    instructorId: str(row.instructor_id),
+    titleAr: str(row.title_ar),
+    titleEn: str(row.title_en),
+    year: num(row.year),
+    levelAr: str(row.level_ar),
+    levelEn: str(row.level_en),
+    summaryAr: str(row.summary_ar),
+    summaryEn: str(row.summary_en),
+    descriptionAr: str(row.description_ar),
+    descriptionEn: str(row.description_en),
+    priceEgp: num(row.price_egp),
+    isFree: Boolean(row.is_free),
+    updatedAt: str(row.updated_at).slice(0, 10),
+  };
+}
+
+function toSection(row: Row): Section {
+  return {
+    id: str(row.id),
+    courseId: str(row.course_id),
+    titleAr: str(row.title_ar),
+    titleEn: str(row.title_en),
+    position: num(row.position),
+  };
+}
+
+function toLecture(row: Row): Lecture {
+  return {
+    id: str(row.id),
+    sectionId: str(row.section_id),
+    titleAr: str(row.title_ar),
+    titleEn: str(row.title_en),
+    kind: (str(row.kind, "video") as LectureKind) ?? "video",
+    durationMinutes: num(row.duration_minutes),
+    isPreview: Boolean(row.is_preview),
+    position: num(row.position),
+  };
+}
+
+function toPlan(row: Row): Plan {
+  return {
+    id: str(row.id),
+    slug: str(row.slug),
+    nameAr: str(row.name_ar),
+    nameEn: str(row.name_en),
+    priceEgp: num(row.price_egp),
+    period: str(row.period, "term") === "year" ? "year" : "term",
+    descriptionAr: str(row.description_ar),
+    descriptionEn: str(row.description_en),
+    featuresAr: Array.isArray(row.features_ar) ? (row.features_ar as string[]) : [],
+    featuresEn: Array.isArray(row.features_en) ? (row.features_en as string[]) : [],
+  };
+}
+
+export async function supabaseSubjects(): Promise<Subject[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.from("subjects").select("*").order("year").order("name_ar");
+  if (error) throw new Error(`subjects: ${error.message}`);
+  return (data ?? []).map(toSubject);
+}
+
+export async function supabaseInstructors(): Promise<Instructor[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.from("instructors").select("*").order("name_ar");
+  if (error) throw new Error(`instructors: ${error.message}`);
+  return (data ?? []).map(toInstructor);
+}
+
+export async function supabaseCourses(): Promise<Course[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("courses")
+    .select("*")
+    .eq("is_published", true)
+    .order("updated_at", { ascending: false });
+  if (error) throw new Error(`courses: ${error.message}`);
+  return (data ?? []).map(toCourse);
+}
+
+export async function supabasePlans(): Promise<Plan[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.from("plans").select("*").eq("is_active", true).order("price_egp");
+  if (error) throw new Error(`plans: ${error.message}`);
+  return (data ?? []).map(toPlan);
+}
+
+export async function supabaseCourse(slug: string): Promise<CourseWithDetails | null> {
+  const supabase = await createSupabaseServerClient();
+  const { data: courseRow, error } = await supabase
+    .from("courses")
+    .select("*")
+    .eq("slug", slug)
+    .eq("is_published", true)
+    .maybeSingle();
+  if (error) throw new Error(`course: ${error.message}`);
+  if (!courseRow) return null;
+  const course = toCourse(courseRow as Row);
+
+  const [{ data: subjectRow }, { data: instructorRow }, { data: sectionRows, error: sectionError }] = await Promise.all([
+    supabase.from("subjects").select("*").eq("id", course.subjectId).maybeSingle(),
+    supabase.from("instructors").select("*").eq("id", course.instructorId).maybeSingle(),
+    supabase.from("course_sections").select("*").eq("course_id", course.id).order("position"),
+  ]);
+  if (sectionError) throw new Error(`sections: ${sectionError.message}`);
+  if (!subjectRow || !instructorRow) return null;
+
+  const sections = (sectionRows ?? []).map((row) => toSection(row as Row));
+  const { data: lectureRows, error: lectureError } = await supabase
+    .from("lectures")
+    .select("*")
+    .in("section_id", sections.map((section) => section.id))
+    .order("position");
+  if (lectureError) throw new Error(`lectures: ${lectureError.message}`);
+
+  const lectures = (lectureRows ?? []).map((row) => toLecture(row as Row));
+  const withLectures = sections.map((section) => ({
+    ...section,
+    lectures: lectures.filter((lecture) => lecture.sectionId === section.id),
+  }));
+
+  return {
+    course,
+    subject: toSubject(subjectRow as Row),
+    instructor: toInstructor(instructorRow as Row),
+    sections: withLectures,
+    lectureCount: lectures.length,
+    totalMinutes: lectures.reduce((total, lecture) => total + lecture.durationMinutes, 0),
+  };
+}
+
+export async function supabaseCourseSummaries(): Promise<CourseSummary[]> {
+  const supabase = await createSupabaseServerClient();
+  const [{ data: courseRows, error: courseError }, { data: subjectRows }, { data: instructorRows }, { data: sectionRows }, { data: lectureRows }] =
+    await Promise.all([
+      supabase.from("courses").select("*").eq("is_published", true).order("updated_at", { ascending: false }),
+      supabase.from("subjects").select("*"),
+      supabase.from("instructors").select("*"),
+      supabase.from("course_sections").select("*"),
+      supabase.from("lectures").select("id, section_id, duration_minutes"),
+    ]);
+  if (courseError) throw new Error(`courses: ${courseError.message}`);
+
+  const subjects = (subjectRows ?? []).map((row) => toSubject(row as Row));
+  const instructors = (instructorRows ?? []).map((row) => toInstructor(row as Row));
+  const sections = (sectionRows ?? []).map((row) => toSection(row as Row));
+  const lectures = (lectureRows ?? []).map((row) => ({
+    sectionId: str((row as Row).section_id),
+    durationMinutes: num((row as Row).duration_minutes),
+  }));
+
+  return (courseRows ?? []).map((row) => {
+    const course = toCourse(row as Row);
+    const sectionIds = sections.filter((section) => section.courseId === course.id).map((section) => section.id);
+    const courseLectures = lectures.filter((lecture) => sectionIds.includes(lecture.sectionId));
+    return {
+      course,
+      subject: subjects.find((subject) => subject.id === course.subjectId) ?? subjects[0],
+      instructor: instructors.find((instructor) => instructor.id === course.instructorId) ?? instructors[0],
+      lectureCount: courseLectures.length,
+      totalMinutes: courseLectures.reduce((total, lecture) => total + lecture.durationMinutes, 0),
+    };
+  });
+}
+
+export async function supabaseTextOverrides(): Promise<Record<string, { ar: string; en: string }>> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.from("site_texts").select("key, ar, en");
+  if (error) throw new Error(`site_texts: ${error.message}`);
+  const overrides: Record<string, { ar: string; en: string }> = {};
+  for (const row of data ?? []) {
+    overrides[str((row as Row).key)] = { ar: str((row as Row).ar), en: str((row as Row).en) };
+  }
+  return overrides;
+}
+
+export async function supabaseSaveText(key: string, value: { ar: string; en: string } | null): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  if (value === null) {
+    const { error } = await supabase.from("site_texts").delete().eq("key", key);
+    if (error) throw new Error(`site_texts delete: ${error.message}`);
+    return;
+  }
+  const { error } = await supabase
+    .from("site_texts")
+    .upsert({ key, ar: value.ar, en: value.en, updated_at: new Date().toISOString() });
+  if (error) throw new Error(`site_texts upsert: ${error.message}`);
+}
+
+export async function supabaseCreateMessage(
+  message: Omit<ContactMessage, "id" | "createdAt" | "status">,
+): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.from("contact_messages").insert({
+    name: message.name,
+    phone: message.phone,
+    email: message.email,
+    topic: message.topic,
+    body: message.body,
+  });
+  if (error) throw new Error(`contact_messages: ${error.message}`);
+}
+
+export async function supabaseMessages(): Promise<ContactMessage[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.from("contact_messages").select("*").order("created_at", { ascending: false });
+  if (error) throw new Error(`contact_messages: ${error.message}`);
+  return (data ?? []).map((row) => ({
+    id: str((row as Row).id),
+    name: str((row as Row).name),
+    phone: str((row as Row).phone),
+    email: str((row as Row).email),
+    topic: str((row as Row).topic),
+    body: str((row as Row).body),
+    createdAt: str((row as Row).created_at).slice(0, 10),
+    status: str((row as Row).status, "new") === "answered" ? "answered" : "new",
+  }));
+}
+
+export async function supabaseStudents(): Promise<Student[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.from("students").select("*").order("created_at", { ascending: false });
+  if (error) throw new Error(`students: ${error.message}`);
+  return (data ?? []).map((row) => ({
+    id: str((row as Row).id),
+    name: str((row as Row).name),
+    email: str((row as Row).email),
+    phone: str((row as Row).phone),
+    createdAt: str((row as Row).created_at).slice(0, 10),
+    planSlug: (str((row as Row).plan_slug) || null) as string | null,
+    status: str((row as Row).status, "pending") === "active" ? "active" : "pending",
+  }));
+}
+
+export async function supabaseSubscriptions(): Promise<Subscription[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.from("subscriptions").select("*").order("started_at", { ascending: false });
+  if (error) throw new Error(`subscriptions: ${error.message}`);
+  return (data ?? []).map((row) => ({
+    id: str((row as Row).id),
+    studentEmail: str((row as Row).student_email),
+    planSlug: str((row as Row).plan_slug),
+    startedAt: str((row as Row).started_at).slice(0, 10),
+    expiresAt: str((row as Row).expires_at).slice(0, 10),
+    status: str((row as Row).status, "pending") as Subscription["status"],
+  }));
+}
