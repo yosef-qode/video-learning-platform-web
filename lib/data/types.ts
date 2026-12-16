@@ -114,6 +114,13 @@ export interface CourseWithDetails extends CourseSummary {
   sections: (Section & { lectures: Lecture[] })[];
 }
 
+export interface TeamMember {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+}
+
 export interface SessionUser {
   id: string;
   name: string;

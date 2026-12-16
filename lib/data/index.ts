@@ -11,6 +11,8 @@ import {
   localStudents,
   localSubjects,
   localSubscriptions,
+  localSetMemberRole,
+  localTeamMembers,
   localTextOverrides,
 } from "./local";
 import {
@@ -25,6 +27,8 @@ import {
   supabaseStudents,
   supabaseSubjects,
   supabaseSubscriptions,
+  supabaseSetMemberRole,
+  supabaseTeamMembers,
   supabaseTextOverrides,
 } from "./supabase";
 import type {
@@ -37,6 +41,8 @@ import type {
   Student,
   Subject,
   Subscription,
+  Role,
+  TeamMember,
 } from "./types";
 
 export const dataSource: "supabase" | "local" = isSupabaseConfigured ? "supabase" : "local";
@@ -58,5 +64,8 @@ export const createMessage = (message: Omit<ContactMessage, "id" | "createdAt" |
 export const listMessages = pick<ContactMessage[]>(supabaseMessages, localMessages);
 export const listStudents = pick<Student[]>(supabaseStudents, localStudents);
 export const listSubscriptions = pick<Subscription[]>(supabaseSubscriptions, localSubscriptions);
+export const listTeamMembers = pick<TeamMember[]>(supabaseTeamMembers, localTeamMembers);
+export const setMemberRole = (id: string, role: Role) =>
+  pick(() => supabaseSetMemberRole(id, role), () => localSetMemberRole(id, role))();
 
 export type { CourseSummary, CourseWithDetails };

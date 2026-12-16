@@ -28,12 +28,7 @@ export const SECTION_ACCESS: Record<DashboardSection, Role[]> = {
   team: ["owner"],
 };
 
-export const ROLE_LABELS: Record<Role, { ar: string; en: string }> = {
-  owner: { ar: "صاحب المنصة", en: "Owner" },
-  assistant: { ar: "مساعد محتوى", en: "Content assistant" },
-  support: { ar: "دعم", en: "Support" },
-  student: { ar: "طالب", en: "Student" },
-};
+export { ROLE_LABELS, ROLE_ORDER } from "@/lib/roles";
 
 function sessionSecret(): string {
   return process.env.SESSION_SECRET ?? "local-demo-secret-not-for-production";

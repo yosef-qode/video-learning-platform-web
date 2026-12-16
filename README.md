@@ -22,11 +22,14 @@ npm run typecheck            # tsc --noEmit
 
 ## Connect Supabase
 
-1. Create a project, then run `supabase/migrations/0001_init.sql` and `supabase/seed.sql` in the SQL editor.
+1. Create a project, then run `supabase/migrations/0001_init.sql`, `supabase/migrations/0002_team_roles.sql` and
+   `supabase/seed.sql` in the SQL editor. 0002 adds the email column the team page lists, and the
+   owner-only `set_profile_role` function the role picker calls.
 2. Copy `.env.example` to `.env.local` and fill `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
    and `SESSION_SECRET` (`openssl rand -hex 32`).
-3. Sign up once through `/signup`, then set your row's role to `owner` in `public.profiles`. Staff roles are
-   `owner`, `assistant`, `support`; students are `student`.
+3. Sign up once through `/signup`, then set your row's role to `owner` in `public.profiles` (the first owner has
+   to be set in SQL; after that, `/dashboard/team` changes roles). Staff roles are `owner`, `assistant`,
+   `support`; students are `student`.
 4. Regenerate the seed SQL after editing `lib/data/seed.ts` or `lib/site-texts.ts`:
    `npx tsx scripts/gen-seed-sql.ts > supabase/seed.sql`.
 
@@ -40,7 +43,8 @@ instructor), plans, about, contact form, sign in / sign up, Arabic RTL with an E
 Dashboard (`/dashboard`, role gated): overview, **site text editor** (every public string, both languages,
 with reset to default), courses, plans, students, subscriptions, messages, team permissions.
 
-Not in Phase 0: payments, course/lecture editing, media upload, student area on the web, email notifications.
+Not in Phase 0: payments, course/lecture editing, media upload, student area on the web, email notifications,
+team invitations.
 
 ## Layout
 

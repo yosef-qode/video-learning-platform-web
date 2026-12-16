@@ -12,6 +12,8 @@ import type {
   Student,
   Subject,
   Subscription,
+  Role,
+  TeamMember,
 } from "./types";
 
 type Row = Record<string, unknown>;
@@ -291,4 +293,33 @@ export async function supabaseSubscriptions(): Promise<Subscription[]> {
     expiresAt: str((row as Row).expires_at).slice(0, 10),
     status: str((row as Row).status, "pending") as Subscription["status"],
   }));
+}
+
+function toTeamMember(row: Row): TeamMember {
+  return {
+    id: str(row.id),
+    name: str(row.full_name),
+    email: str(row.email),
+    role: (str(row.role, "student") as Role) ?? "student",
+  };
+}
+
+export async function supabaseTeamMembers(): Promise<TeamMember[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, full_name, email, role, created_at")
+    .order("created_at");
+  if (!error) return (data ?? []).map((row) => toTeamMember(row as Row));
+
+  // Before 0002_team_roles.sql has run there is no email column; the list still works without it.
+  const fallback = await supabase.from("profiles").select("id, full_name, role, created_at").order("created_at");
+  if (fallback.error) throw new Error(`profiles: ${fallback.error.message}`);
+  return (fallback.data ?? []).map((row) => toTeamMember(row as Row));
+}
+
+export async function supabaseSetMemberRole(id: string, role: Role): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("set_profile_role", { target_id: id, new_role: role });
+  if (error) throw new Error(error.message);
 }

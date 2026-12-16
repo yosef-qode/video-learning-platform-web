@@ -12,6 +12,8 @@ import type {
   Student,
   Subject,
   Subscription,
+  Role,
+  TeamMember,
 } from "./types";
 
 const STORE_FILE = path.join(process.cwd(), ".data", "store.json");
@@ -168,5 +170,27 @@ export async function localCreateStudent(name: string, email: string, passwordHa
       status: "pending",
     });
     return user;
+  });
+}
+
+export async function localTeamMembers(): Promise<TeamMember[]> {
+  const store = await readStore();
+  return store.users.map((user) => ({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+  }));
+}
+
+export async function localSetMemberRole(id: string, role: Role): Promise<void> {
+  await updateStore((store) => {
+    const user = store.users.find((item) => item.id === id);
+    if (!user) throw new Error("profile_not_found");
+    if (user.role === role) return;
+    if (user.role === "owner" && store.users.filter((item) => item.role === "owner").length <= 1) {
+      throw new Error("last_owner");
+    }
+    user.role = role;
   });
 }
