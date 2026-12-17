@@ -77,6 +77,23 @@ jobs:
         run: |
           flutter pub get
           flutter build apk --release
+      - name: Check the release APK can reach the network
+        working-directory: mobile
+        run: |
+          ./tool/check_apk.sh build/app/outputs/flutter-apk/app-release.apk
+      - name: Check the app points at a project that answers
+        working-directory: mobile
+        run: |
+          url=$(sed -n "s/.*defaultValue: '\(https[^']*\)'.*/\1/p" lib/env.dart | head -1)
+          key=$(grep -o "sb_publishable_[A-Za-z0-9_]*" lib/env.dart | head -1)
+          [ -n "$url" ] || { echo "no Supabase URL in lib/env.dart" >&2; exit 1; }
+          [ -n "$key" ] || { echo "no publishable key in lib/env.dart" >&2; exit 1; }
+          echo "checking $url"
+          code=$(curl -s -o /tmp/health.json -w '%{http_code}' --max-time 20 \
+            -H "apikey: $key" -H "Authorization: Bearer $key" "$url/auth/v1/health")
+          echo "auth health -> $code"
+          cat /tmp/health.json; echo
+          [ "$code" = "200" ] || { echo "the project did not answer; the app would fail to sign in" >&2; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: minhaj-mobile-apk

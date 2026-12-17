@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The app talks to Supabase for sign-in, courses and progress. Flutter's
+         template only puts INTERNET in the debug and profile manifests, so a
+         release build ships without it and every socket fails. It belongs here,
+         in main, so all build types have it. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="منهاج"
         android:name="${applicationName}"
