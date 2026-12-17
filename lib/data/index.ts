@@ -18,7 +18,11 @@ import {
   localCreateSection,
   localMoveLecture,
   localMoveSection,
+  localActivateSubscription,
+  localCancelSubscription,
+  localExtendSubscription,
   localSetMemberRole,
+  localSetSubscriptionExpiry,
   localSlugTaken,
   localUpdateCourse,
   localUpdateLecture,
@@ -45,7 +49,11 @@ import {
   supabaseCreateSection,
   supabaseMoveLecture,
   supabaseMoveSection,
+  supabaseActivateSubscription,
+  supabaseCancelSubscription,
+  supabaseExtendSubscription,
   supabaseSetMemberRole,
+  supabaseSetSubscriptionExpiry,
   supabaseSlugTaken,
   supabaseUpdateCourse,
   supabaseUpdateLecture,
@@ -92,6 +100,26 @@ export const listSubscriptions = pick<Subscription[]>(supabaseSubscriptions, loc
 export const listTeamMembers = pick<TeamMember[]>(supabaseTeamMembers, localTeamMembers);
 export const setMemberRole = (id: string, role: Role) =>
   pick(() => supabaseSetMemberRole(id, role), () => localSetMemberRole(id, role))();
+
+export const activateSubscription = (
+  actorId: string,
+  email: string,
+  planSlug: string,
+  expiresOn: string | null,
+) =>
+  pick(
+    () => supabaseActivateSubscription(email, planSlug, expiresOn),
+    () => localActivateSubscription(actorId, email, planSlug, expiresOn),
+  )();
+export const extendSubscription = (actorId: string, email: string, days: number) =>
+  pick(() => supabaseExtendSubscription(email, days), () => localExtendSubscription(actorId, email, days))();
+export const setSubscriptionExpiry = (actorId: string, email: string, expiresOn: string) =>
+  pick(
+    () => supabaseSetSubscriptionExpiry(email, expiresOn),
+    () => localSetSubscriptionExpiry(actorId, email, expiresOn),
+  )();
+export const cancelSubscription = (actorId: string, email: string) =>
+  pick(() => supabaseCancelSubscription(email), () => localCancelSubscription(actorId, email))();
 
 export const listAdminCourses = pick<CourseSummary[]>(supabaseAdminCourseSummaries, localAdminCourseSummaries);
 export const getAdminCourse = (id: string) => pick(() => supabaseAdminCourse(id), () => localAdminCourse(id))();

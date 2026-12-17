@@ -1,47 +1,79 @@
 import { redirect } from "next/navigation";
 import { canAccess, requireUser } from "@/lib/auth";
-import { listSubscriptions } from "@/lib/data";
+import { listPlans, listStudents } from "@/lib/data";
+import { planName } from "@/lib/plans";
 import { formatDate } from "@/lib/i18n";
+import type { Student } from "@/lib/data/types";
+import { SubscriptionEditor } from "@/components/dashboard/subscription-editor";
 
 export const dynamic = "force-dynamic";
 
-const STATUS: Record<string, string> = { active: "ساري", pending: "منتظر", expired: "منتهي" };
+const STATUS_TEXT: Record<string, string> = { active: "ساري", pending: "منتظر", expired: "منتهي" };
+
+function summaryFor(student: Student): string {
+  const subscription = student.subscription;
+  if (!subscription) return "مفيش اشتراك مسجّل.";
+  const from = formatDate(subscription.startedAt, "ar");
+  const to = formatDate(subscription.expiresAt, "ar");
+  return `${STATUS_TEXT[subscription.status] ?? subscription.status} · من ${from} إلى ${to}`;
+}
 
 export default async function DashboardSubscriptions() {
   const user = await requireUser("/dashboard/subscriptions");
   if (!canAccess(user.role, "subscriptions")) redirect("/dashboard");
-  const subscriptions = await listSubscriptions();
+  const [students, plans] = await Promise.all([listStudents(), listPlans()]);
+  const withSubscription = students.filter((student) => student.subscription);
+  const activeCount = students.filter((student) => student.subscription?.status === "active").length;
 
   return (
     <div>
       <h1 className="text-2xl font-extrabold">الاشتراكات</h1>
-      <p className="num mt-1 text-[14px] text-ink-soft">{subscriptions.length} اشتراك</p>
-      <div className="mt-6 overflow-x-auto">
-        <table className="w-full border-collapse text-[13.5px]">
-          <thead>
-            <tr className="border-b border-line text-[12.5px] text-ink-soft">
-              <th scope="col" className="py-2 pe-4 text-start font-semibold">الطالب</th>
-              <th scope="col" className="py-2 pe-4 text-start font-semibold">الخطة</th>
-              <th scope="col" className="py-2 pe-4 text-start font-semibold">البداية</th>
-              <th scope="col" className="py-2 pe-4 text-start font-semibold">النهاية</th>
-              <th scope="col" className="py-2 text-start font-semibold">الحالة</th>
-            </tr>
-          </thead>
-          <tbody>
-            {subscriptions.map((subscription) => (
-              <tr key={subscription.id} className="border-b border-line">
-                <td className="py-2.5 pe-4" dir="ltr">
-                  {subscription.studentEmail}
-                </td>
-                <td className="py-2.5 pe-4">{subscription.planSlug === "year" ? "السنة" : "المادة"}</td>
-                <td className="num py-2.5 pe-4">{formatDate(subscription.startedAt, "ar")}</td>
-                <td className="num py-2.5 pe-4">{formatDate(subscription.expiresAt, "ar")}</td>
-                <td className="py-2.5">{STATUS[subscription.status] ?? subscription.status}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <p className="num mt-1 text-[14px] text-ink-soft">
+        {withSubscription.length} اشتراك من {students.length} حساب · {activeCount} ساري
+      </p>
+      <div className="mt-6 hidden gap-4 border-b border-line pb-2 text-[12.5px] text-ink-soft sm:grid sm:grid-cols-[minmax(0,1fr)_8rem_10rem_10rem_5rem]">
+        <span className="font-semibold">الطالب</span>
+        <span className="font-semibold">الخطة</span>
+        <span className="font-semibold">البداية</span>
+        <span className="font-semibold">النهاية</span>
+        <span className="font-semibold">الحالة</span>
       </div>
+      <ul>
+        {students.map((student) => {
+          const subscription = student.subscription;
+          return (
+            <li key={student.email} className="border-b border-line py-3">
+              <div className="grid gap-x-4 gap-y-1 text-[13.5px] sm:grid-cols-[minmax(0,1fr)_8rem_10rem_10rem_5rem] sm:items-baseline">
+                <div className="min-w-0">
+                  <p className="font-semibold">{student.name || "بدون اسم"}</p>
+                  <p className="truncate text-[12.5px] text-ink-soft" dir="ltr">
+                    {student.email}
+                  </p>
+                </div>
+                <p className="whitespace-nowrap">{planName(plans, subscription?.planSlug)}</p>
+                <p className="num whitespace-nowrap text-ink-soft">
+                  {subscription ? formatDate(subscription.startedAt, "ar") : "—"}
+                </p>
+                <p className="num whitespace-nowrap text-ink-soft">
+                  {subscription ? formatDate(subscription.expiresAt, "ar") : "—"}
+                </p>
+                <p className="whitespace-nowrap">
+                  {subscription ? (
+                    <span className={subscription.status === "active" ? "text-jade" : "text-ink-soft"}>
+                      {STATUS_TEXT[subscription.status] ?? subscription.status}
+                    </span>
+                  ) : (
+                    <span className="text-ink-soft">بدون اشتراك</span>
+                  )}
+                </p>
+              </div>
+              <div className="mt-1">
+                <SubscriptionEditor student={student} plans={plans} summary={summaryFor(student)} />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

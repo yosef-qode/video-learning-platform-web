@@ -10,6 +10,7 @@ import type {
   Plan,
   Section,
   Student,
+  StudentSubscription,
   Subject,
   Subscription,
   Role,
@@ -271,19 +272,84 @@ export async function supabaseMessages(): Promise<ContactMessage[]> {
   }));
 }
 
+function toStudentSubscription(row: Row): StudentSubscription {
+  const status = str(row.status, "pending") as Subscription["status"];
+  const expiresAt = str(row.expires_at).slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    planSlug: str(row.plan_slug),
+    startedAt: str(row.started_at).slice(0, 10),
+    expiresAt,
+    status: status === "active" && expiresAt < today ? "expired" : status,
+  };
+}
+
+/// The subscription a student row should show: the one that runs today, otherwise the latest.
+function currentSubscription(rows: Row[]): StudentSubscription | null {
+  if (!rows.length) return null;
+  const ranked = rows
+    .map(toStudentSubscription)
+    .sort((a, b) => b.expiresAt.localeCompare(a.expiresAt));
+  return ranked.find((item) => item.status === "active") ?? ranked[0];
+}
+
 export async function supabaseStudents(): Promise<Student[]> {
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.from("students").select("*").order("created_at", { ascending: false });
-  if (error) throw new Error(`students: ${error.message}`);
-  return (data ?? []).map((row) => ({
-    id: str((row as Row).id),
-    name: str((row as Row).name),
-    email: str((row as Row).email),
-    phone: str((row as Row).phone),
-    createdAt: str((row as Row).created_at).slice(0, 10),
-    planSlug: (str((row as Row).plan_slug) || null) as string | null,
-    status: str((row as Row).status, "pending") === "active" ? "active" : "pending",
-  }));
+  const [studentRows, profileRows, subscriptionRows] = await Promise.all([
+    supabase.from("students").select("*").order("created_at", { ascending: false }),
+    supabase.from("profiles").select("id, full_name, email, phone, created_at").eq("role", "student"),
+    supabase.from("subscriptions").select("student_email, plan_slug, started_at, expires_at, status"),
+  ]);
+  if (studentRows.error) throw new Error(`students: ${studentRows.error.message}`);
+
+  const byEmail = new Map<string, Row[]>();
+  for (const row of (subscriptionRows.data ?? []) as Row[]) {
+    const key = str(row.student_email).toLowerCase();
+    if (!key) continue;
+    byEmail.set(key, [...(byEmail.get(key) ?? []), row]);
+  }
+
+  const students = new Map<string, Student>();
+  const add = (email: string, student: Student) => {
+    const key = email.toLowerCase();
+    if (!key || students.has(key)) return;
+    const subscription = currentSubscription(byEmail.get(key) ?? []);
+    students.set(key, {
+      ...student,
+      subscription,
+      planSlug: subscription?.status === "active" ? subscription.planSlug : null,
+      status: subscription?.status === "active" ? "active" : "pending",
+    });
+  };
+
+  // Every signup is a profile. A students row is created the first time a plan is given out.
+  for (const row of (profileRows.data ?? []) as Row[]) {
+    const email = str(row.email);
+    add(email, {
+      id: str(row.id),
+      name: str(row.full_name),
+      email,
+      phone: str(row.phone),
+      createdAt: str(row.created_at).slice(0, 10),
+      planSlug: null,
+      status: "pending",
+    });
+  }
+
+  for (const row of (studentRows.data ?? []) as Row[]) {
+    const email = str(row.email);
+    add(email, {
+      id: str(row.id),
+      name: str(row.name),
+      email,
+      phone: str(row.phone),
+      createdAt: str(row.created_at).slice(0, 10),
+      planSlug: str(row.plan_slug) || null,
+      status: str(row.status, "pending") === "active" ? "active" : "pending",
+    });
+  }
+
+  return [...students.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export async function supabaseSubscriptions(): Promise<Subscription[]> {
@@ -298,6 +364,38 @@ export async function supabaseSubscriptions(): Promise<Subscription[]> {
     expiresAt: str((row as Row).expires_at).slice(0, 10),
     status: str((row as Row).status, "pending") as Subscription["status"],
   }));
+}
+
+export async function supabaseActivateSubscription(
+  email: string,
+  planSlug: string,
+  expiresOn: string | null,
+): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("activate_subscription", {
+    p_email: email,
+    p_plan_slug: planSlug,
+    p_expires_on: expiresOn,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function supabaseExtendSubscription(email: string, days: number): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("extend_subscription", { p_email: email, p_days: days });
+  if (error) throw new Error(error.message);
+}
+
+export async function supabaseSetSubscriptionExpiry(email: string, expiresOn: string): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("set_subscription_expiry", { p_email: email, p_expires_on: expiresOn });
+  if (error) throw new Error(error.message);
+}
+
+export async function supabaseCancelSubscription(email: string): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("cancel_subscription", { p_email: email });
+  if (error) throw new Error(error.message);
 }
 
 function toTeamMember(row: Row): TeamMember {

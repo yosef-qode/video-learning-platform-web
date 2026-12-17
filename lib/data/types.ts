@@ -74,6 +74,13 @@ export interface Plan {
   featuresEn: string[];
 }
 
+export interface StudentSubscription {
+  planSlug: string;
+  startedAt: string;
+  expiresAt: string;
+  status: Subscription["status"];
+}
+
 export interface Student {
   id: string;
   name: string;
@@ -82,6 +89,8 @@ export interface Student {
   createdAt: string;
   planSlug: string | null;
   status: "active" | "pending";
+  /// The subscription that is actually running, so a row can show the plan and the day it ends.
+  subscription?: StudentSubscription | null;
 }
 
 export interface Subscription {

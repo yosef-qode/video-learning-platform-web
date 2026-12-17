@@ -10,6 +10,7 @@ import type {
   Instructor,
   Plan,
   Student,
+  StudentSubscription,
   Subject,
   Subscription,
   Role,
@@ -137,8 +138,156 @@ export async function localMessages(): Promise<ContactMessage[]> {
   return (await readStore()).messages;
 }
 
+function currentLocalSubscription(subscriptions: Subscription[], email: string): StudentSubscription | null {
+  const today = new Date().toISOString().slice(0, 10);
+  const mine = subscriptions
+    .filter((item) => item.studentEmail.toLowerCase() === email.toLowerCase())
+    .map((item) => ({
+      planSlug: item.planSlug,
+      startedAt: item.startedAt,
+      expiresAt: item.expiresAt,
+      status: item.status === "active" && item.expiresAt < today ? ("expired" as const) : item.status,
+    }))
+    .sort((a, b) => b.expiresAt.localeCompare(a.expiresAt));
+  return mine.find((item) => item.status === "active") ?? mine[0] ?? null;
+}
+
 export async function localStudents(): Promise<Student[]> {
-  return (await readStore()).students;
+  const store = await readStore();
+  const students = new Map<string, Student>();
+  const add = (email: string, student: Student) => {
+    const key = email.toLowerCase();
+    if (!key || students.has(key)) return;
+    const subscription = currentLocalSubscription(store.subscriptions, key);
+    students.set(key, {
+      ...student,
+      subscription,
+      planSlug: subscription?.status === "active" ? subscription.planSlug : null,
+      status: subscription?.status === "active" ? "active" : "pending",
+    });
+  };
+  for (const user of store.users) {
+    if (user.role !== "student") continue;
+    add(user.email, {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: "",
+      createdAt: "",
+      planSlug: null,
+      status: "pending",
+    });
+  }
+  for (const student of store.students) add(student.email, student);
+  return [...students.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/// Mirrors the database guard: only the owner and support may change a subscription.
+function requireSubscriptionStaff(store: Store, actorId: string) {
+  const actor = store.users.find((user) => user.id === actorId);
+  if (!actor || (actor.role !== "owner" && actor.role !== "support")) throw new Error("staff_only");
+}
+
+function activeLocalSubscription(store: Store, email: string): Subscription | undefined {
+  const key = email.toLowerCase();
+  return store.subscriptions
+    .filter((item) => item.studentEmail.toLowerCase() === key && item.status === "active")
+    .sort((a, b) => b.expiresAt.localeCompare(a.expiresAt))[0];
+}
+
+export async function localActivateSubscription(
+  actorId: string,
+  email: string,
+  planSlug: string,
+  expiresOn: string | null,
+): Promise<void> {
+  await updateStore((store) => {
+    requireSubscriptionStaff(store, actorId);
+    const plan = store.plans.find((item) => item.slug === planSlug);
+    if (!plan) throw new Error("unknown_plan");
+    const key = email.trim().toLowerCase();
+    if (!key) throw new Error("invalid_email");
+    const expiresAt =
+      expiresOn ?? new Date(Date.now() + 1000 * 60 * 60 * 24 * 182).toISOString().slice(0, 10);
+    const today = new Date().toISOString().slice(0, 10);
+    if (expiresAt < today) throw new Error("expiry_in_past");
+
+    for (const item of store.subscriptions) {
+      if (item.studentEmail.toLowerCase() === key && item.status === "active") item.status = "expired";
+    }
+    store.subscriptions.unshift({
+      id: `subr_${Date.now()}`,
+      studentEmail: key,
+      planSlug: plan.slug,
+      startedAt: today,
+      expiresAt,
+      status: "active",
+    });
+
+    const student = store.students.find((item) => item.email.toLowerCase() === key);
+    const user = store.users.find((item) => item.email.toLowerCase() === key);
+    if (student) {
+      student.planSlug = plan.slug;
+      student.status = "active";
+      if (!student.name) student.name = user?.name ?? key.split("@")[0];
+    } else {
+      store.students.push({
+        id: `stu_${Date.now()}`,
+        name: user?.name ?? key.split("@")[0],
+        email: key,
+        phone: "",
+        planSlug: plan.slug,
+        status: "active",
+        createdAt: today,
+      });
+    }
+  });
+}
+
+export async function localExtendSubscription(actorId: string, email: string, days: number): Promise<void> {
+  await updateStore((store) => {
+    requireSubscriptionStaff(store, actorId);
+    if (!Number.isFinite(days) || days < 1 || days > 1095) throw new Error("invalid_days");
+    const active = activeLocalSubscription(store, email);
+    if (!active) throw new Error("no_active_subscription");
+    const today = new Date().toISOString().slice(0, 10);
+    const base = active.expiresAt < today ? today : active.expiresAt;
+    const next = new Date(`${base}T00:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + days);
+    active.expiresAt = next.toISOString().slice(0, 10);
+    const student = store.students.find((item) => item.email.toLowerCase() === email.toLowerCase());
+    if (student) {
+      student.planSlug = active.planSlug;
+      student.status = "active";
+    }
+  });
+}
+
+export async function localSetSubscriptionExpiry(actorId: string, email: string, expiresOn: string): Promise<void> {
+  await updateStore((store) => {
+    requireSubscriptionStaff(store, actorId);
+    const today = new Date().toISOString().slice(0, 10);
+    if (!expiresOn || expiresOn < today) throw new Error("expiry_in_past");
+    const active = activeLocalSubscription(store, email);
+    if (!active) throw new Error("no_active_subscription");
+    active.expiresAt = expiresOn;
+  });
+}
+
+export async function localCancelSubscription(actorId: string, email: string): Promise<void> {
+  await updateStore((store) => {
+    requireSubscriptionStaff(store, actorId);
+    const active = activeLocalSubscription(store, email);
+    if (!active) throw new Error("no_active_subscription");
+    const today = new Date().toISOString().slice(0, 10);
+    active.status = "expired";
+    if (active.expiresAt > today) active.expiresAt = today;
+    const student = store.students.find((item) => item.email.toLowerCase() === email.toLowerCase());
+    if (student) {
+      student.planSlug = null;
+      student.status = "pending";
+    }
+  });
 }
 
 export async function localSubscriptions(): Promise<Subscription[]> {
