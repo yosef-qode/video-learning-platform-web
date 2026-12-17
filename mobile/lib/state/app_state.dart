@@ -184,6 +184,11 @@ class AppState extends ChangeNotifier {
 
   String _networkOr(Object failure, String fallback) {
     final String text = failure.toString().toLowerCase();
+    // A resolver failure carries the reason for each attempt; keep it instead of
+    // replacing it with "no connection", which tells nobody anything.
+    if (text.contains('failed host lookup') || text.contains('dns over https')) {
+      return 'مش قادرين نوصل للسيرفر. $failure';
+    }
     if (text.contains('socketexception') ||
         text.contains('failed host lookup') ||
         text.contains('clientexception') ||
