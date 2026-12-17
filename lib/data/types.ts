@@ -79,6 +79,7 @@ export interface Plan {
 
 export interface StudentSubscription {
   planSlug: string;
+  subjectId?: string | null;
   startedAt: string;
   expiresAt: string;
   status: Subscription["status"];
@@ -100,6 +101,8 @@ export interface Subscription {
   id: string;
   studentEmail: string;
   planSlug: string;
+  /// Set when the plan is the subject plan: which subject it covers.
+  subjectId?: string | null;
   startedAt: string;
   expiresAt: string;
   status: "active" | "expired" | "pending";

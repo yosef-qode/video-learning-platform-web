@@ -144,6 +144,7 @@ function currentLocalSubscription(subscriptions: Subscription[], email: string):
     .filter((item) => item.studentEmail.toLowerCase() === email.toLowerCase())
     .map((item) => ({
       planSlug: item.planSlug,
+      subjectId: item.subjectId ?? null,
       startedAt: item.startedAt,
       expiresAt: item.expiresAt,
       status: item.status === "active" && item.expiresAt < today ? ("expired" as const) : item.status,
@@ -200,11 +201,16 @@ export async function localActivateSubscription(
   email: string,
   planSlug: string,
   expiresOn: string | null,
+  subjectId: string | null,
 ): Promise<void> {
   await updateStore((store) => {
     requireSubscriptionStaff(store, actorId);
     const plan = store.plans.find((item) => item.slug === planSlug);
     if (!plan) throw new Error("unknown_plan");
+    if (plan.slug === "subject") {
+      if (!subjectId) throw new Error("subject_required");
+      if (!store.subjects.some((item) => item.id === subjectId)) throw new Error("unknown_subject");
+    }
     const key = email.trim().toLowerCase();
     if (!key) throw new Error("invalid_email");
     const expiresAt =
@@ -219,6 +225,7 @@ export async function localActivateSubscription(
       id: `subr_${Date.now()}`,
       studentEmail: key,
       planSlug: plan.slug,
+      subjectId: plan.slug === "subject" ? subjectId : null,
       startedAt: today,
       expiresAt,
       status: "active",

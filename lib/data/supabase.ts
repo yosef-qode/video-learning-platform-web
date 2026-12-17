@@ -280,6 +280,7 @@ function toStudentSubscription(row: Row): StudentSubscription {
   const today = new Date().toISOString().slice(0, 10);
   return {
     planSlug: str(row.plan_slug),
+    subjectId: str(row.subject_id) || null,
     startedAt: str(row.started_at).slice(0, 10),
     expiresAt,
     status: status === "active" && expiresAt < today ? "expired" : status,
@@ -300,7 +301,7 @@ export async function supabaseStudents(): Promise<Student[]> {
   const [studentRows, profileRows, subscriptionRows] = await Promise.all([
     supabase.from("students").select("*").order("created_at", { ascending: false }),
     supabase.from("profiles").select("id, full_name, email, phone, created_at").eq("role", "student"),
-    supabase.from("subscriptions").select("student_email, plan_slug, started_at, expires_at, status"),
+    supabase.from("subscriptions").select("student_email, plan_slug, subject_id, started_at, expires_at, status"),
   ]);
   if (studentRows.error) throw new Error(`students: ${studentRows.error.message}`);
 
@@ -362,6 +363,7 @@ export async function supabaseSubscriptions(): Promise<Subscription[]> {
     id: str((row as Row).id),
     studentEmail: str((row as Row).student_email),
     planSlug: str((row as Row).plan_slug),
+    subjectId: str((row as Row).subject_id) || null,
     startedAt: str((row as Row).started_at).slice(0, 10),
     expiresAt: str((row as Row).expires_at).slice(0, 10),
     status: str((row as Row).status, "pending") as Subscription["status"],
@@ -372,12 +374,14 @@ export async function supabaseActivateSubscription(
   email: string,
   planSlug: string,
   expiresOn: string | null,
+  subjectId: string | null,
 ): Promise<void> {
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.rpc("activate_subscription", {
     p_email: email,
     p_plan_slug: planSlug,
     p_expires_on: expiresOn,
+    p_subject_id: subjectId,
   });
   if (error) throw new Error(error.message);
 }

@@ -141,6 +141,29 @@ if (subRow) {
   await shot("07-subscriptions-changed");
 }
 
+// 5b. A subject plan asks which subject, and the row shows it.
+await page.goto(`${BASE}/dashboard/students`, { waitUntil: "networkidle2", timeout: 60000 });
+await page.waitForSelector("ul > li", { timeout: 20000 });
+await wait(400);
+row = await rowFor(TARGET);
+await (await row.$("summary")).click();
+await wait(300);
+const planSel = await row.$('select[name="plan"]');
+await planSel.select("subject");
+await wait(300);
+const subjectSel = await row.$('select[name="subject"]');
+log.push(`subject picker shown for the subject plan: ${Boolean(subjectSel)}`);
+if (subjectSel) {
+  await subjectSel.select("sub_histology");
+  await (await row.$('button[value="activate"]')).click();
+  await wait(2500);
+  await page.reload({ waitUntil: "networkidle2" });
+  await wait(400);
+  row = await rowFor(TARGET);
+  log.push(`after subject plan: ${await rowText(row)}`);
+  await shot("09-subject-plan");
+}
+
 // 6. A student account cannot reach the page at all.
 await signInAs({ id: "usr_student", name: "طالب تجريبي", email: "student@minhaj.example", role: "student" });
 await page.goto(`${BASE}/dashboard/students`, { waitUntil: "networkidle2", timeout: 60000 });

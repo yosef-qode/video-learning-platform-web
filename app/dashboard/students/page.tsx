@@ -1,27 +1,29 @@
 import { redirect } from "next/navigation";
 import { canAccess, requireUser } from "@/lib/auth";
-import { listPlans, listStudents } from "@/lib/data";
+import { listPlans, listStudents, listSubjects } from "@/lib/data";
 import { planName } from "@/lib/plans";
 import { formatDate } from "@/lib/i18n";
-import type { Student } from "@/lib/data/types";
+import type { Student, Subject } from "@/lib/data/types";
 import { SubscriptionEditor } from "@/components/dashboard/subscription-editor";
 
 export const dynamic = "force-dynamic";
 
 const STATUS_TEXT: Record<string, string> = { active: "ساري", pending: "منتظر", expired: "منتهي" };
 
-function summaryFor(student: Student): string {
+function summaryFor(student: Student, subjects: Subject[]): string {
   const subscription = student.subscription;
   if (!subscription) return "مفيش اشتراك مسجّل.";
   const from = formatDate(subscription.startedAt, "ar");
   const to = formatDate(subscription.expiresAt, "ar");
-  return `${STATUS_TEXT[subscription.status] ?? subscription.status} · من ${from} إلى ${to}`;
+  const subject = subjects.find((item) => item.id === subscription.subjectId)?.nameAr;
+  const scope = subscription.planSlug === "subject" && subject ? ` · ${subject}` : "";
+  return `${STATUS_TEXT[subscription.status] ?? subscription.status}${scope} · من ${from} إلى ${to}`;
 }
 
 export default async function DashboardStudents() {
   const user = await requireUser("/dashboard/students");
   if (!canAccess(user.role, "students")) redirect("/dashboard");
-  const [students, plans] = await Promise.all([listStudents(), listPlans()]);
+  const [students, plans, subjects] = await Promise.all([listStudents(), listPlans(), listSubjects()]);
   const activeCount = students.filter((student) => student.subscription?.status === "active").length;
 
   return (
@@ -50,7 +52,12 @@ export default async function DashboardStudents() {
                     {student.phone ? ` · ${student.phone}` : ""}
                   </p>
                 </div>
-                <p className="whitespace-nowrap">{planName(plans, active ? subscription?.planSlug : null)}</p>
+                <p className="whitespace-nowrap">
+                  {planName(plans, active ? subscription?.planSlug : null)}
+                  {active && subscription?.planSlug === "subject" && subscription.subjectId
+                    ? ` · ${subjects.find((item) => item.id === subscription.subjectId)?.nameAr ?? ""}`
+                    : ""}
+                </p>
                 <p className="num whitespace-nowrap text-ink-soft">
                   {active && subscription ? formatDate(subscription.expiresAt, "ar") : "—"}
                 </p>
@@ -65,7 +72,12 @@ export default async function DashboardStudents() {
                 </p>
               </div>
               <div className="mt-1">
-                <SubscriptionEditor student={student} plans={plans} summary={summaryFor(student)} />
+                <SubscriptionEditor
+                  student={student}
+                  plans={plans}
+                  subjects={subjects}
+                  summary={summaryFor(student, subjects)}
+                />
               </div>
             </li>
           );

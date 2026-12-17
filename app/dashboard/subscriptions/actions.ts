@@ -13,6 +13,8 @@ const ERROR_TEXT: Record<string, string> = {
   invalid_days: "عدد الأيام غير صحيح.",
   expiry_in_past: "تاريخ النهاية لازم يكون في المستقبل. لو عايز توقف الاشتراك استخدم إلغاء.",
   no_active_subscription: "الطالب مش عنده اشتراك ساري. فعّل خطة الأول.",
+  subject_required: "خطة المادة محتاجة تحدد المادة.",
+  unknown_subject: "المادة مش موجودة.",
   invalid_expiry: "اختار تاريخ نهاية.",
   migration_missing: "تعديل الاشتراكات محتاج تشغيل ملف SQL الجديد (0004) في Supabase الأول.",
 };
@@ -46,6 +48,7 @@ export async function changeSubscriptionAction(
   const email = String(formData.get("email") ?? "").trim();
   const intent = String(formData.get("intent") ?? "");
   const planSlug = String(formData.get("plan") ?? "").trim();
+  const subjectId = String(formData.get("subject") ?? "").trim() || null;
   const expiresOn = String(formData.get("expires_on") ?? "").trim() || null;
   const days = Number(formData.get("days") ?? "0");
 
@@ -55,7 +58,7 @@ export async function changeSubscriptionAction(
     switch (intent) {
       case "activate":
         if (!planSlug) return { status: "error", message: ERROR_TEXT.unknown_plan };
-        await activateSubscription(user.id, email, planSlug, expiresOn);
+        await activateSubscription(user.id, email, planSlug, expiresOn, subjectId);
         break;
       case "extend":
         await extendSubscription(user.id, email, days);

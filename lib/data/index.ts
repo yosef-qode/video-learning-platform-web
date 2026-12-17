@@ -110,10 +110,11 @@ export const activateSubscription = (
   email: string,
   planSlug: string,
   expiresOn: string | null,
+  subjectId: string | null,
 ) =>
   pick(
-    () => supabaseActivateSubscription(email, planSlug, expiresOn),
-    () => localActivateSubscription(actorId, email, planSlug, expiresOn),
+    () => supabaseActivateSubscription(email, planSlug, expiresOn, subjectId),
+    () => localActivateSubscription(actorId, email, planSlug, expiresOn, subjectId),
   )();
 export const extendSubscription = (actorId: string, email: string, days: number) =>
   pick(() => supabaseExtendSubscription(email, days), () => localExtendSubscription(actorId, email, days))();

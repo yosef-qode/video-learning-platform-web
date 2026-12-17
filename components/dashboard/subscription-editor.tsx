@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useId, useState } from "react";
 import { changeSubscriptionAction, type SubscriptionState } from "@/app/dashboard/subscriptions/actions";
-import type { Plan, Student } from "@/lib/data/types";
+import type { Plan, Student, Subject } from "@/lib/data/types";
 
 const DAY_OPTIONS = [
   { days: 30, label: "٣٠ يوم" },
@@ -22,10 +22,12 @@ function defaultExpiry(current: string | undefined): string {
 export function SubscriptionEditor({
   student,
   plans,
+  subjects,
   summary,
 }: {
   student: Student;
   plans: Plan[];
+  subjects: Subject[];
   summary: string;
 }) {
   const [state, formAction, pending] = useActionState<SubscriptionState, FormData>(changeSubscriptionAction, {
@@ -35,12 +37,14 @@ export function SubscriptionEditor({
   const id = useId();
   const subscription = student.subscription ?? null;
   const [planSlug, setPlanSlug] = useState(subscription?.planSlug ?? plans[0]?.slug ?? "");
+  const [subjectId, setSubjectId] = useState(subscription?.subjectId ?? subjects[0]?.id ?? "");
   const [expiresOn, setExpiresOn] = useState(defaultExpiry(subscription?.expiresAt));
 
   useEffect(() => {
     setPlanSlug(subscription?.planSlug ?? plans[0]?.slug ?? "");
+    setSubjectId(subscription?.subjectId ?? subjects[0]?.id ?? "");
     setExpiresOn(defaultExpiry(subscription?.expiresAt));
-  }, [subscription?.planSlug, subscription?.expiresAt, plans]);
+  }, [subscription?.planSlug, subscription?.subjectId, subscription?.expiresAt, plans, subjects]);
 
   // Pull the page again so the row above matches what the database now holds.
   useEffect(() => {
@@ -54,7 +58,7 @@ export function SubscriptionEditor({
       </summary>
       <form action={formAction} className="mt-2 max-w-[40rem] border border-line bg-white p-3">
         <input type="hidden" name="email" value={student.email} />
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem]">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem_11rem]">
           <label className="block text-[12.5px] text-ink-soft">
             الخطة
             <select
@@ -70,6 +74,24 @@ export function SubscriptionEditor({
               ))}
             </select>
           </label>
+          {planSlug === "subject" ? (
+            <label className="block text-[12.5px] text-ink-soft">
+              المادة
+              <select
+                name="subject"
+                className="field-input mt-1"
+                value={subjectId}
+                onChange={(event) => setSubjectId(event.target.value)}
+                required
+              >
+                {subjects.map((subject) => (
+                  <option key={subject.id} value={subject.id}>
+                    {subject.nameAr}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <label className="block text-[12.5px] text-ink-soft" htmlFor={`${id}-expiry`}>
             تاريخ النهاية
             <input
