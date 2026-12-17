@@ -1,5 +1,8 @@
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../env.dart';
+import 'doh_client.dart';
 import 'models.dart';
 
 /// Every read and write the app does against the same Supabase project the web
@@ -139,6 +142,27 @@ class Repository {
       sections: sections,
       watched: await watchedLectureIds(),
     );
+  }
+
+  /// A short-lived link to a lecture file. The storage policy is what decides
+  /// whether the request is allowed at all; nothing here is public.
+  static Future<String> signedLectureFileUrl(String storagePath) {
+    return _db.storage.from('lecture-files').createSignedUrl(storagePath, 120);
+  }
+
+  /// Downloads the bytes behind a signed link, through the same client the rest
+  /// of the app uses so the DNS fallback applies here too.
+  static Future<List<int>> downloadFile(String url) async {
+    final http.Client client = createSupabaseClient(Uri.parse(Env.supabaseUrl).host);
+    try {
+      final http.Response response = await client.get(Uri.parse(url));
+      if (response.statusCode != 200) {
+        throw Exception('download failed (${response.statusCode})');
+      }
+      return response.bodyBytes;
+    } finally {
+      client.close();
+    }
   }
 
   static Future<SubscriptionInfo?> subscription(String email) async {

@@ -4,6 +4,7 @@ import '../data/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import 'lecture_file_screen.dart';
 import 'player_placeholder_screen.dart';
 
 class CourseDetailScreen extends StatefulWidget {
@@ -161,14 +162,25 @@ class _SectionBlock extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 8),
               child: Card(
                 child: ListTile(
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => PlayerPlaceholderScreen(
-                        courseId: detail.course.id,
-                        lecture: lecture,
+                  onTap: () {
+                    final bool hasAccess = detail.course.isFree ||
+                        lecture.isPreview ||
+                        (AppState.instance.subscription?.isActive ?? false);
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => lecture.kind == 'pdf'
+                            ? LectureFileScreen(
+                                courseTitle: detail.course.titleAr,
+                                lecture: lecture,
+                                locked: !hasAccess,
+                              )
+                            : PlayerPlaceholderScreen(
+                                courseId: detail.course.id,
+                                lecture: lecture,
+                              ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                   leading: Icon(
                     watched ? Icons.check_circle : Icons.play_circle_outline,
                     color: watched ? AppTheme.jade : AppTheme.inkSoft,
