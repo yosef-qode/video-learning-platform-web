@@ -178,10 +178,22 @@ class Repository {
     if (rows.isEmpty) return null;
     final Map<String, dynamic> row = rows.first;
     final String? expires = row['expires_at'] as String?;
+    final String? subjectId = row['subject_id'] as String?;
+    String subjectName = '';
+    if (subjectId != null && subjectId.isNotEmpty) {
+      try {
+        final Map<String, dynamic>? subject =
+            await _db.from('subjects').select('name_ar').eq('id', subjectId).maybeSingle();
+        subjectName = (subject?['name_ar'] ?? '') as String;
+      } catch (_) {
+        // A subject that cannot be read leaves the plan label as it was.
+      }
+    }
     return SubscriptionInfo(
       status: (row['status'] ?? 'pending') as String,
       planSlug: (row['plan_slug'] ?? '') as String,
       expiresAt: expires == null ? null : DateTime.tryParse(expires)?.toLocal(),
+      subjectName: subjectName,
     );
   }
 

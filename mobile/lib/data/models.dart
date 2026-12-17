@@ -115,23 +115,35 @@ class CourseDetail {
 }
 
 class SubscriptionInfo {
-  const SubscriptionInfo({required this.status, required this.planSlug, required this.expiresAt});
+  const SubscriptionInfo({
+    required this.status,
+    required this.planSlug,
+    required this.expiresAt,
+    this.subjectName = '',
+  });
 
   final String status;
   final String planSlug;
   final DateTime? expiresAt;
 
+  /// Which subject a subject plan covers; empty for a plan that covers everything.
+  final String subjectName;
+
   bool get isActive => status == 'active';
 
   String get planLabel {
+    final String base;
     switch (planSlug) {
       case 'year':
-        return 'خطة السنة';
+        base = 'خطة السنة';
+        break;
       case 'subject':
-        return 'خطة المادة';
+        base = 'خطة المادة';
+        break;
       default:
-        return planSlug;
+        base = planSlug;
     }
+    return subjectName.isEmpty ? base : '$base · $subjectName';
   }
 
   String get statusLabel {
