@@ -143,12 +143,14 @@ class Repository {
 
   static Future<SubscriptionInfo?> subscription(String email) async {
     if (email.isEmpty) return null;
-    final List<Map<String, dynamic>> rows = await _db
-        .from('subscriptions')
-        .select()
-        .ilike('student_email', email)
-        .order('started_at')
-        .limit(1);
+    List<Map<String, dynamic>> rows;
+    try {
+      rows = await _db.from('subscriptions').select().ilike('student_email', email).order('started_at').limit(1);
+    } catch (_) {
+      // A student only sees their own subscription row; if that policy is not in
+      // place yet the app keeps working and simply shows no plan.
+      return null;
+    }
     if (rows.isEmpty) return null;
     final Map<String, dynamic> row = rows.first;
     final String? expires = row['expires_at'] as String?;
@@ -162,9 +164,15 @@ class Repository {
   static Future<Set<String>> watchedLectureIds() async {
     final User? user = _db.auth.currentUser;
     if (user == null) return <String>{};
-    final List<Map<String, dynamic>> rows =
-        await _db.from('lecture_progress').select('lecture_id').eq('user_id', user.id);
-    return rows.map((Map<String, dynamic> row) => row['lecture_id'] as String).toSet();
+    try {
+      final List<Map<String, dynamic>> rows =
+          await _db.from('lecture_progress').select('lecture_id').eq('user_id', user.id);
+      return rows.map((Map<String, dynamic> row) => row['lecture_id'] as String).toSet();
+    } catch (_) {
+      // lecture_progress arrives with 0003_app_progress.sql. Until it runs the
+      // catalogue still loads; nothing is marked as watched.
+      return <String>{};
+    }
   }
 
   static Future<void> setWatched(String lectureId, bool watched) async {

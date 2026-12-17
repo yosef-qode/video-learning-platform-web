@@ -113,12 +113,12 @@ class AppTheme {
           borderSide: const BorderSide(color: Color(0xFFA3341F), width: 1.2),
         ),
       ),
-      navigationBarTheme: NavigationBarThemeData(
+      navigationBarTheme: const NavigationBarThemeData(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         indicatorColor: paperDeep,
         height: 68,
-        labelTextStyle: const WidgetStatePropertyAll<TextStyle>(
+        labelTextStyle: WidgetStatePropertyAll<TextStyle>(
           TextStyle(fontFamily: 'Cairo', fontSize: 11.5, fontWeight: FontWeight.w600),
         ),
       ),

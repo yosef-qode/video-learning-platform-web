@@ -75,7 +75,7 @@ class Pill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: tone.withValues(alpha: 0.10),
+        color: tone.withOpacity(0.10),
         borderRadius: BorderRadius.circular(2),
       ),
       child: Text(label, style: TextStyle(fontFamily: 'Cairo', fontSize: 11.5, color: tone)),
