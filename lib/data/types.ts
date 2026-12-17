@@ -37,6 +37,7 @@ export interface Course {
   descriptionEn: string;
   priceEgp: number;
   isFree: boolean;
+  isPublished?: boolean;
   updatedAt: string;
 }
 
@@ -57,6 +58,7 @@ export interface Lecture {
   durationMinutes: number;
   isPreview: boolean;
   position: number;
+  storagePath?: string;
 }
 
 export interface Plan {
@@ -126,4 +128,35 @@ export interface SessionUser {
   name: string;
   email: string;
   role: Role;
+}
+
+export interface CourseInput {
+  titleAr: string;
+  titleEn: string;
+  subjectId: string;
+  instructorId: string;
+  year: number;
+  levelAr: string;
+  levelEn: string;
+  summaryAr: string;
+  summaryEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  priceEgp: number;
+  isFree: boolean;
+  isPublished: boolean;
+}
+
+export interface SectionInput {
+  titleAr: string;
+  titleEn: string;
+}
+
+export interface LectureInput {
+  titleAr: string;
+  titleEn: string;
+  kind: LectureKind;
+  durationMinutes: number;
+  isPreview: boolean;
+  storagePath: string;
 }

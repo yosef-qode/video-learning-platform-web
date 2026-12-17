@@ -14,6 +14,9 @@ import type {
   Subscription,
   Role,
   TeamMember,
+  CourseInput,
+  SectionInput,
+  LectureInput,
 } from "./types";
 
 type Row = Record<string, unknown>;
@@ -60,6 +63,7 @@ function toCourse(row: Row): Course {
     descriptionEn: str(row.description_en),
     priceEgp: num(row.price_egp),
     isFree: Boolean(row.is_free),
+    isPublished: Boolean(row.is_published),
     updatedAt: str(row.updated_at).slice(0, 10),
   };
 }
@@ -84,6 +88,7 @@ function toLecture(row: Row): Lecture {
     durationMinutes: num(row.duration_minutes),
     isPreview: Boolean(row.is_preview),
     position: num(row.position),
+    storagePath: str(row.storage_path) || undefined,
   };
 }
 
@@ -322,4 +327,217 @@ export async function supabaseSetMemberRole(id: string, role: Role): Promise<voi
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.rpc("set_profile_role", { target_id: id, new_role: role });
   if (error) throw new Error(error.message);
+}
+
+function toAdminCourseRow(input: CourseInput) {
+  return {
+    title_ar: input.titleAr,
+    title_en: input.titleEn,
+    subject_id: input.subjectId,
+    instructor_id: input.instructorId,
+    year: input.year,
+    level_ar: input.levelAr,
+    level_en: input.levelEn,
+    summary_ar: input.summaryAr,
+    summary_en: input.summaryEn,
+    description_ar: input.descriptionAr,
+    description_en: input.descriptionEn,
+    price_egp: input.priceEgp,
+    is_free: input.isFree,
+    is_published: input.isPublished,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export async function supabaseAdminCourseSummaries(): Promise<CourseSummary[]> {
+  const supabase = await createSupabaseServerClient();
+  const [{ data: courseRows, error: courseError }, { data: subjectRows }, { data: instructorRows }, { data: sectionRows }, { data: lectureRows }] =
+    await Promise.all([
+      supabase.from("courses").select("*").order("updated_at", { ascending: false }),
+      supabase.from("subjects").select("*"),
+      supabase.from("instructors").select("*"),
+      supabase.from("course_sections").select("*"),
+      supabase.from("lectures").select("id, section_id, duration_minutes"),
+    ]);
+  if (courseError) throw new Error(`courses: ${courseError.message}`);
+
+  const subjects = (subjectRows ?? []).map((row) => toSubject(row as Row));
+  const instructors = (instructorRows ?? []).map((row) => toInstructor(row as Row));
+  const sections = (sectionRows ?? []).map((row) => toSection(row as Row));
+  const lectures = (lectureRows ?? []).map((row) => ({
+    sectionId: str((row as Row).section_id),
+    durationMinutes: num((row as Row).duration_minutes),
+  }));
+
+  return (courseRows ?? []).map((row) => {
+    const course = toCourse(row as Row);
+    const sectionIds = sections.filter((section) => section.courseId === course.id).map((section) => section.id);
+    const courseLectures = lectures.filter((lecture) => sectionIds.includes(lecture.sectionId));
+    return {
+      course,
+      subject: subjects.find((subject) => subject.id === course.subjectId) ?? subjects[0],
+      instructor: instructors.find((instructor) => instructor.id === course.instructorId) ?? instructors[0],
+      lectureCount: courseLectures.length,
+      totalMinutes: courseLectures.reduce((total, lecture) => total + lecture.durationMinutes, 0),
+    };
+  });
+}
+
+export async function supabaseAdminCourse(id: string): Promise<CourseWithDetails | null> {
+  const supabase = await createSupabaseServerClient();
+  const { data: courseRow, error } = await supabase.from("courses").select("*").eq("id", id).maybeSingle();
+  if (error) throw new Error(`course: ${error.message}`);
+  if (!courseRow) return null;
+  const course = toCourse(courseRow as Row);
+
+  const [{ data: subjectRow }, { data: instructorRow }, { data: sectionRows, error: sectionError }] = await Promise.all([
+    supabase.from("subjects").select("*").eq("id", course.subjectId).maybeSingle(),
+    supabase.from("instructors").select("*").eq("id", course.instructorId).maybeSingle(),
+    supabase.from("course_sections").select("*").eq("course_id", course.id).order("position"),
+  ]);
+  if (sectionError) throw new Error(`sections: ${sectionError.message}`);
+  if (!subjectRow || !instructorRow) return null;
+
+  const sections = (sectionRows ?? []).map((row) => toSection(row as Row));
+  const { data: lectureRows, error: lectureError } = await supabase
+    .from("lectures")
+    .select("*")
+    .in("section_id", sections.map((section) => section.id))
+    .order("position");
+  if (lectureError) throw new Error(`lectures: ${lectureError.message}`);
+
+  const lectures = (lectureRows ?? []).map((row) => toLecture(row as Row));
+  return {
+    course,
+    subject: toSubject(subjectRow as Row),
+    instructor: toInstructor(instructorRow as Row),
+    sections: sections.map((section) => ({
+      ...section,
+      lectures: lectures.filter((lecture) => lecture.sectionId === section.id),
+    })),
+    lectureCount: lectures.length,
+    totalMinutes: lectures.reduce((total, lecture) => total + lecture.durationMinutes, 0),
+  };
+}
+
+export async function supabaseSlugTaken(slug: string): Promise<boolean> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.from("courses").select("id").eq("slug", slug).maybeSingle();
+  if (error) throw new Error(`slug: ${error.message}`);
+  return Boolean(data);
+}
+
+export async function supabaseCreateCourse(input: CourseInput, slug: string): Promise<string> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("courses")
+    .insert({ ...toAdminCourseRow(input), slug })
+    .select("id")
+    .single();
+  if (error) throw new Error(`course: ${error.message}`);
+  return str((data as Row).id);
+}
+
+export async function supabaseUpdateCourse(id: string, input: CourseInput): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.from("courses").update(toAdminCourseRow(input)).eq("id", id);
+  if (error) throw new Error(`course: ${error.message}`);
+}
+
+export async function supabaseCreateSection(courseId: string, input: SectionInput): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from("course_sections")
+    .select("position")
+    .eq("course_id", courseId)
+    .order("position", { ascending: false })
+    .limit(1);
+  const position = num((data?.[0] as Row | undefined)?.position, 0) + 1;
+  const { error } = await supabase.from("course_sections").insert({
+    course_id: courseId,
+    title_ar: input.titleAr,
+    title_en: input.titleEn || input.titleAr,
+    position,
+  });
+  if (error) throw new Error(`section: ${error.message}`);
+}
+
+export async function supabaseUpdateSection(id: string, input: SectionInput): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from("course_sections")
+    .update({ title_ar: input.titleAr, title_en: input.titleEn || input.titleAr })
+    .eq("id", id);
+  if (error) throw new Error(`section: ${error.message}`);
+}
+
+async function swapPosition(
+  table: "course_sections" | "lectures",
+  id: string,
+  parentColumn: "course_id" | "section_id",
+  parentId: string,
+  direction: -1 | 1,
+): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from(table)
+    .select("id, position")
+    .eq(parentColumn, parentId)
+    .order("position");
+  if (error) throw new Error(`move: ${error.message}`);
+  const rows = (data ?? []) as Row[];
+  const index = rows.findIndex((row) => str(row.id) === id);
+  if (index < 0) throw new Error("move: row_not_found");
+  const neighbour = rows[index + direction];
+  if (!neighbour) return;
+  const current = rows[index];
+  const first = await supabase.from(table).update({ position: num(neighbour.position) }).eq("id", id);
+  const second = await supabase.from(table).update({ position: num(current.position) }).eq("id", str(neighbour.id));
+  if (first.error || second.error) throw new Error(`move: ${(first.error ?? second.error)?.message}`);
+}
+
+export async function supabaseMoveSection(id: string, courseId: string, direction: -1 | 1): Promise<void> {
+  await swapPosition("course_sections", id, "course_id", courseId, direction);
+}
+
+export async function supabaseCreateLecture(sectionId: string, input: LectureInput): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from("lectures")
+    .select("position")
+    .eq("section_id", sectionId)
+    .order("position", { ascending: false })
+    .limit(1);
+  const position = num((data?.[0] as Row | undefined)?.position, 0) + 1;
+  const { error } = await supabase.from("lectures").insert({
+    section_id: sectionId,
+    title_ar: input.titleAr,
+    title_en: input.titleEn || input.titleAr,
+    kind: input.kind,
+    duration_minutes: input.durationMinutes,
+    is_preview: input.isPreview,
+    position,
+    storage_path: input.storagePath || null,
+  });
+  if (error) throw new Error(`lecture: ${error.message}`);
+}
+
+export async function supabaseUpdateLecture(id: string, input: LectureInput): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from("lectures")
+    .update({
+      title_ar: input.titleAr,
+      title_en: input.titleEn || input.titleAr,
+      kind: input.kind,
+      duration_minutes: input.durationMinutes,
+      is_preview: input.isPreview,
+      storage_path: input.storagePath || null,
+    })
+    .eq("id", id);
+  if (error) throw new Error(`lecture: ${error.message}`);
+}
+
+export async function supabaseMoveLecture(id: string, sectionId: string, direction: -1 | 1): Promise<void> {
+  await swapPosition("lectures", id, "section_id", sectionId, direction);
 }

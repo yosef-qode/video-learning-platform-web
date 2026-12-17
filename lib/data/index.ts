@@ -11,7 +11,18 @@ import {
   localStudents,
   localSubjects,
   localSubscriptions,
+  localAdminCourse,
+  localAdminCourseSummaries,
+  localCreateCourse,
+  localCreateLecture,
+  localCreateSection,
+  localMoveLecture,
+  localMoveSection,
   localSetMemberRole,
+  localSlugTaken,
+  localUpdateCourse,
+  localUpdateLecture,
+  localUpdateSection,
   localTeamMembers,
   localTextOverrides,
 } from "./local";
@@ -27,7 +38,18 @@ import {
   supabaseStudents,
   supabaseSubjects,
   supabaseSubscriptions,
+  supabaseAdminCourse,
+  supabaseAdminCourseSummaries,
+  supabaseCreateCourse,
+  supabaseCreateLecture,
+  supabaseCreateSection,
+  supabaseMoveLecture,
+  supabaseMoveSection,
   supabaseSetMemberRole,
+  supabaseSlugTaken,
+  supabaseUpdateCourse,
+  supabaseUpdateLecture,
+  supabaseUpdateSection,
   supabaseTeamMembers,
   supabaseTextOverrides,
 } from "./supabase";
@@ -43,6 +65,9 @@ import type {
   Subscription,
   Role,
   TeamMember,
+  CourseInput,
+  SectionInput,
+  LectureInput,
 } from "./types";
 
 export const dataSource: "supabase" | "local" = isSupabaseConfigured ? "supabase" : "local";
@@ -67,5 +92,25 @@ export const listSubscriptions = pick<Subscription[]>(supabaseSubscriptions, loc
 export const listTeamMembers = pick<TeamMember[]>(supabaseTeamMembers, localTeamMembers);
 export const setMemberRole = (id: string, role: Role) =>
   pick(() => supabaseSetMemberRole(id, role), () => localSetMemberRole(id, role))();
+
+export const listAdminCourses = pick<CourseSummary[]>(supabaseAdminCourseSummaries, localAdminCourseSummaries);
+export const getAdminCourse = (id: string) => pick(() => supabaseAdminCourse(id), () => localAdminCourse(id))();
+export const slugTaken = (slug: string) => pick(() => supabaseSlugTaken(slug), () => localSlugTaken(slug))();
+export const createCourse = (input: CourseInput, slug: string) =>
+  pick(() => supabaseCreateCourse(input, slug), () => localCreateCourse(input, slug))();
+export const updateCourse = (id: string, input: CourseInput) =>
+  pick(() => supabaseUpdateCourse(id, input), () => localUpdateCourse(id, input))();
+export const createSection = (courseId: string, input: SectionInput) =>
+  pick(() => supabaseCreateSection(courseId, input), () => localCreateSection(courseId, input))();
+export const updateSection = (id: string, input: SectionInput) =>
+  pick(() => supabaseUpdateSection(id, input), () => localUpdateSection(id, input))();
+export const moveSection = (id: string, courseId: string, direction: -1 | 1) =>
+  pick(() => supabaseMoveSection(id, courseId, direction), () => localMoveSection(id, courseId, direction))();
+export const createLecture = (sectionId: string, input: LectureInput) =>
+  pick(() => supabaseCreateLecture(sectionId, input), () => localCreateLecture(sectionId, input))();
+export const updateLecture = (id: string, input: LectureInput) =>
+  pick(() => supabaseUpdateLecture(id, input), () => localUpdateLecture(id, input))();
+export const moveLecture = (id: string, sectionId: string, direction: -1 | 1) =>
+  pick(() => supabaseMoveLecture(id, sectionId, direction), () => localMoveLecture(id, sectionId, direction))();
 
 export type { CourseSummary, CourseWithDetails };

@@ -14,6 +14,9 @@ import type {
   Subscription,
   Role,
   TeamMember,
+  CourseInput,
+  SectionInput,
+  LectureInput,
 } from "./types";
 
 const STORE_FILE = path.join(process.cwd(), ".data", "store.json");
@@ -192,5 +195,159 @@ export async function localSetMemberRole(id: string, role: Role): Promise<void> 
       throw new Error("last_owner");
     }
     user.role = role;
+  });
+}
+
+function courseFromInput(input: CourseInput, id: string, slug: string): Course {
+  return {
+    id,
+    slug,
+    subjectId: input.subjectId,
+    instructorId: input.instructorId,
+    titleAr: input.titleAr,
+    titleEn: input.titleEn,
+    year: input.year,
+    levelAr: input.levelAr,
+    levelEn: input.levelEn,
+    summaryAr: input.summaryAr,
+    summaryEn: input.summaryEn,
+    descriptionAr: input.descriptionAr,
+    descriptionEn: input.descriptionEn,
+    priceEgp: input.priceEgp,
+    isFree: input.isFree,
+    isPublished: input.isPublished,
+    updatedAt: new Date().toISOString().slice(0, 10),
+  };
+}
+
+function localId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
+}
+
+export async function localAdminCourseSummaries(): Promise<CourseSummary[]> {
+  return localCourseSummaries();
+}
+
+export async function localAdminCourse(id: string): Promise<CourseWithDetails | null> {
+  const store = await readStore();
+  const course = store.courses.find((item) => item.id === id);
+  if (!course) return null;
+  const subject = store.subjects.find((item) => item.id === course.subjectId);
+  const instructor = store.instructors.find((item) => item.id === course.instructorId);
+  if (!subject || !instructor) return null;
+  const sections = store.sections
+    .filter((section) => section.courseId === course.id)
+    .sort((a, b) => a.position - b.position)
+    .map((section) => ({
+      ...section,
+      lectures: store.lectures
+        .filter((lecture) => lecture.sectionId === section.id)
+        .sort((a, b) => a.position - b.position),
+    }));
+  return {
+    course,
+    subject,
+    instructor,
+    sections,
+    lectureCount: sections.reduce((total, section) => total + section.lectures.length, 0),
+    totalMinutes: sections.reduce(
+      (total, section) => total + section.lectures.reduce((sum, lecture) => sum + lecture.durationMinutes, 0),
+      0,
+    ),
+  };
+}
+
+export async function localSlugTaken(slug: string): Promise<boolean> {
+  return (await readStore()).courses.some((course) => course.slug === slug);
+}
+
+export async function localCreateCourse(input: CourseInput, slug: string): Promise<string> {
+  return updateStore((store) => {
+    const id = localId("crs");
+    store.courses.push(courseFromInput(input, id, slug));
+    return id;
+  });
+}
+
+export async function localUpdateCourse(id: string, input: CourseInput): Promise<void> {
+  await updateStore((store) => {
+    const index = store.courses.findIndex((course) => course.id === id);
+    if (index < 0) throw new Error("course_not_found");
+    store.courses[index] = courseFromInput(input, id, store.courses[index].slug);
+  });
+}
+
+export async function localCreateSection(courseId: string, input: SectionInput): Promise<void> {
+  await updateStore((store) => {
+    const position = store.sections.filter((section) => section.courseId === courseId).length + 1;
+    store.sections.push({
+      id: localId("sec"),
+      courseId,
+      titleAr: input.titleAr,
+      titleEn: input.titleEn || input.titleAr,
+      position,
+    });
+  });
+}
+
+export async function localUpdateSection(id: string, input: SectionInput): Promise<void> {
+  await updateStore((store) => {
+    const section = store.sections.find((item) => item.id === id);
+    if (!section) throw new Error("section_not_found");
+    section.titleAr = input.titleAr;
+    section.titleEn = input.titleEn || input.titleAr;
+  });
+}
+
+function moveInList<T extends { id: string; position: number }>(list: T[], id: string, direction: -1 | 1): void {
+  const ordered = [...list].sort((a, b) => a.position - b.position);
+  const index = ordered.findIndex((item) => item.id === id);
+  const neighbour = ordered[index + direction];
+  if (index < 0 || !neighbour) return;
+  const current = ordered[index];
+  const swap = current.position;
+  current.position = neighbour.position;
+  neighbour.position = swap;
+}
+
+export async function localMoveSection(id: string, courseId: string, direction: -1 | 1): Promise<void> {
+  await updateStore((store) => {
+    moveInList(store.sections.filter((section) => section.courseId === courseId), id, direction);
+  });
+}
+
+export async function localCreateLecture(sectionId: string, input: LectureInput): Promise<void> {
+  await updateStore((store) => {
+    const position = store.lectures.filter((lecture) => lecture.sectionId === sectionId).length + 1;
+    store.lectures.push({
+      id: localId("lec"),
+      sectionId,
+      titleAr: input.titleAr,
+      titleEn: input.titleEn || input.titleAr,
+      kind: input.kind,
+      durationMinutes: input.durationMinutes,
+      isPreview: input.isPreview,
+      position,
+      storagePath: input.storagePath || undefined,
+    });
+  });
+}
+
+export async function localUpdateLecture(id: string, input: LectureInput): Promise<void> {
+  await updateStore((store) => {
+    const lecture = store.lectures.find((item) => item.id === id);
+    if (!lecture) throw new Error("lecture_not_found");
+    lecture.titleAr = input.titleAr;
+    lecture.titleEn = input.titleEn || input.titleAr;
+    lecture.kind = input.kind;
+    lecture.durationMinutes = input.durationMinutes;
+    lecture.isPreview = input.isPreview;
+    lecture.storagePath = input.storagePath || undefined;
+  });
+}
+
+export async function localMoveLecture(id: string, sectionId: string, direction: -1 | 1): Promise<void> {
+  await updateStore((store) => {
+    moveInList(store.lectures.filter((lecture) => lecture.sectionId === sectionId), id, direction);
   });
 }
