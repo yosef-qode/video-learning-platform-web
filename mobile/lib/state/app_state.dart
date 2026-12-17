@@ -1,0 +1,161 @@
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../data/models.dart';
+import '../data/repository.dart';
+
+enum LoadStatus { idle, loading, ready, error }
+
+/// One store for the whole app: the signed-in session, the catalogue, the
+/// student's subscription and which lectures they have marked as watched.
+class AppState extends ChangeNotifier {
+  AppState._();
+
+  static final AppState instance = AppState._();
+
+  Session? session;
+  LoadStatus status = LoadStatus.idle;
+  String error = '';
+  List<Course> courses = <Course>[];
+  SubscriptionInfo? subscription;
+  Set<String> watched = <String>{};
+
+  final Map<String, CourseDetail> _details = <String, CourseDetail>{};
+  bool _started = false;
+
+  String get email => session?.user.email ?? '';
+
+  String get displayName {
+    final Map<String, dynamic>? meta = session?.user.userMetadata;
+    final String name = (meta?['full_name'] ?? '') as String? ?? '';
+    if (name.isNotEmpty) return name;
+    final String address = email;
+    return address.contains('@') ? address.split('@').first : 'طالب';
+  }
+
+  bool get isSignedIn => session != null;
+
+  Future<void> start() async {
+    if (_started) return;
+    _started = true;
+    session = Supabase.instance.client.auth.currentSession;
+    Supabase.instance.client.auth.onAuthStateChange.listen((AuthState event) {
+      session = event.session;
+      if (session == null) {
+        courses = <Course>[];
+        subscription = null;
+        watched = <String>{};
+        _details.clear();
+        status = LoadStatus.idle;
+        notifyListeners();
+      } else {
+        refresh();
+      }
+    });
+    if (session != null) {
+      await refresh();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  Future<void> refresh() async {
+    session = Supabase.instance.client.auth.currentSession;
+    if (session == null) {
+      notifyListeners();
+      return;
+    }
+    status = LoadStatus.loading;
+    notifyListeners();
+    try {
+      final List<Object?> results = await Future.wait(<Future<Object?>>[
+        Repository.courses(),
+        Repository.subscription(session!.user.email ?? ''),
+        Repository.watchedLectureIds(),
+      ]);
+      courses = results[0]! as List<Course>;
+      subscription = results[1] as SubscriptionInfo?;
+      watched = results[2]! as Set<String>;
+      status = LoadStatus.ready;
+    } catch (failure) {
+      error = 'مش قادرين نحمّل البيانات دلوقتي. اتأكد من الاتصال وجرّب تاني.';
+      status = LoadStatus.error;
+    }
+    notifyListeners();
+  }
+
+  CourseDetail? detail(String courseId) => _details[courseId];
+
+  Future<CourseDetail> loadDetail(String courseId) async {
+    final CourseDetail detail = await Repository.courseDetail(courseId);
+    _details[courseId] = detail;
+    notifyListeners();
+    return detail;
+  }
+
+  int watchedIn(String courseId) => _details[courseId]?.watchedLectures ?? 0;
+
+  Future<void> toggleWatched(String courseId, String lectureId) async {
+    final bool next = !watched.contains(lectureId);
+    await Repository.setWatched(lectureId, next);
+    final Set<String> updated = Set<String>.from(watched);
+    if (next) {
+      updated.add(lectureId);
+    } else {
+      updated.remove(lectureId);
+    }
+    watched = updated;
+    final CourseDetail? detail = _details[courseId];
+    if (detail != null) {
+      _details[courseId] = CourseDetail(course: detail.course, sections: detail.sections, watched: updated);
+    }
+    notifyListeners();
+  }
+
+  Future<String?> signIn(String email, String password) async {
+    try {
+      await Repository.signIn(email, password);
+      await refresh();
+      return null;
+    } on AuthException catch (failure) {
+      return _arabic(failure.message);
+    } catch (_) {
+      return 'مش قادرين ندخل دلوقتي. جرّب تاني.';
+    }
+  }
+
+  Future<String?> signUp(String name, String email, String password) async {
+    try {
+      final bool signedIn = await Repository.signUp(name, email, password);
+      if (!signedIn) {
+        return 'الحساب اتعمل، بس محتاج تأكيد الإيميل قبل الدخول.';
+      }
+      await refresh();
+      return null;
+    } on AuthException catch (failure) {
+      return _arabic(failure.message);
+    } catch (_) {
+      return 'مش قادرين نعمل الحساب دلوقتي. جرّب تاني.';
+    }
+  }
+
+  Future<void> signOut() async {
+    await Repository.signOut();
+  }
+
+  String _arabic(String message) {
+    final String text = message.toLowerCase();
+    if (text.contains('invalid login')) return 'الإيميل أو كلمة السر غلط.';
+    if (text.contains('email not confirmed')) return 'لازم تأكد الإيميل من الرسالة اللي وصلتك الأول.';
+    if (text.contains('already registered') || text.contains('already been registered')) {
+      return 'الإيميل ده معمول بيه حساب قبل كده. سجّل الدخول بدل ما تعمل حساب.';
+    }
+    if (text.contains('password should be at least') || text.contains('password is too short')) {
+      return 'كلمة السر قصيرة. لازم 8 حروف على الأقل.';
+    }
+    if (text.contains('unable to validate email') || text.contains('invalid email')) {
+      return 'الإيميل مش صحيح.';
+    }
+    return 'حصلت مشكلة. جرّب تاني.';
+  }
+}
