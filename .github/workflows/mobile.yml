@@ -72,37 +72,11 @@ jobs:
           flutter-version: "3.24.5"
           channel: stable
           cache: true
-      - name: Generate the Android platform folder
-        run: |
-          flutter create --platforms=android --org com.qode --project-name minhaj_mobile /tmp/scaffold
-          cp -r /tmp/scaffold/android ./mobile/android
-          sed -i 's/android:label="minhaj_mobile"/android:label="منهاج"/' mobile/android/app/src/main/AndroidManifest.xml
-          # The copied template asks Flutter for these and the runner resolved them
-          # to null (compileSdkVersion is not specified), so pin them here.
-          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/' mobile/android/app/build.gradle
-          sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdk = 34/' mobile/android/app/build.gradle
-          sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 34/' mobile/android/app/build.gradle
-          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' mobile/android/app/build.gradle
-          sed -i '/ndkVersion = flutter.ndkVersion/d' mobile/android/app/build.gradle
       - name: Build APK
         working-directory: mobile
         run: |
-          set +e
           flutter pub get
-          flutter build apk --release --verbose > /tmp/apk.log 2>&1
-          code=$?
-          if [ "$code" -ne 0 ]; then
-            tail -n 120 /tmp/apk.log
-            mkdir -p ../ci-logs
-            tail -n 600 /tmp/apk.log > ../ci-logs/apk-build.log
-            cd ..
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add ci-logs/apk-build.log
-            git commit -m "chore: apk build log [skip ci]" || true
-            git push || true
-          fi
-          exit $code
+          flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
           name: minhaj-mobile-apk
