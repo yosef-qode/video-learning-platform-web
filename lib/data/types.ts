@@ -59,6 +59,9 @@ export interface Lecture {
   isPreview: boolean;
   position: number;
   storagePath?: string;
+  /// The uploaded file behind a pdf (or any) lecture: its original name and size in bytes.
+  fileName?: string | null;
+  fileSize?: number | null;
 }
 
 export interface Plan {

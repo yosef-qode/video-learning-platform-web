@@ -90,6 +90,8 @@ function toLecture(row: Row): Lecture {
     isPreview: Boolean(row.is_preview),
     position: num(row.position),
     storagePath: str(row.storage_path) || undefined,
+    fileName: str(row.file_name) || null,
+    fileSize: num(row.file_size) || null,
   };
 }
 
@@ -634,6 +636,38 @@ export async function supabaseUpdateLecture(id: string, input: LectureInput): Pr
     })
     .eq("id", id);
   if (error) throw new Error(`lecture: ${error.message}`);
+}
+
+export async function supabaseUploadLectureFile(
+  courseId: string,
+  lectureId: string,
+  file: File,
+): Promise<{ path: string; name: string; size: number }> {
+  const supabase = await createSupabaseServerClient();
+  const path = `lectures/${courseId}/${lectureId}.pdf`;
+  const { error } = await supabase.storage.from("lecture-files").upload(path, file, {
+    upsert: true,
+    contentType: "application/pdf",
+    cacheControl: "3600",
+  });
+  if (error) throw new Error(`upload: ${error.message}`);
+  return { path, name: file.name, size: file.size };
+}
+
+export async function supabaseSetLectureFile(
+  lectureId: string,
+  file: { path: string; name: string; size: number } | null,
+): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from("lectures")
+    .update({
+      storage_path: file?.path ?? null,
+      file_name: file?.name ?? null,
+      file_size: file?.size ?? null,
+    })
+    .eq("id", lectureId);
+  if (error) throw new Error(`lecture file: ${error.message}`);
 }
 
 export async function supabaseMoveLecture(id: string, sectionId: string, direction: -1 | 1): Promise<void> {

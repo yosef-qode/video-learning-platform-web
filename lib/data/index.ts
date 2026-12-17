@@ -25,7 +25,9 @@ import {
   localSetSubscriptionExpiry,
   localSlugTaken,
   localUpdateCourse,
+  localSetLectureFile,
   localUpdateLecture,
+  localUploadLectureFile,
   localUpdateSection,
   localTeamMembers,
   localTextOverrides,
@@ -56,7 +58,9 @@ import {
   supabaseSetSubscriptionExpiry,
   supabaseSlugTaken,
   supabaseUpdateCourse,
+  supabaseSetLectureFile,
   supabaseUpdateLecture,
+  supabaseUploadLectureFile,
   supabaseUpdateSection,
   supabaseTeamMembers,
   supabaseTextOverrides,
@@ -140,5 +144,13 @@ export const updateLecture = (id: string, input: LectureInput) =>
   pick(() => supabaseUpdateLecture(id, input), () => localUpdateLecture(id, input))();
 export const moveLecture = (id: string, sectionId: string, direction: -1 | 1) =>
   pick(() => supabaseMoveLecture(id, sectionId, direction), () => localMoveLecture(id, sectionId, direction))();
+
+export const uploadLectureFile = (courseId: string, lectureId: string, file: File) =>
+  pick(
+    () => supabaseUploadLectureFile(courseId, lectureId, file),
+    () => localUploadLectureFile(courseId, lectureId, file),
+  )();
+export const setLectureFile = (lectureId: string, file: { path: string; name: string; size: number } | null) =>
+  pick(() => supabaseSetLectureFile(lectureId, file), () => localSetLectureFile(lectureId, file))();
 
 export type { CourseSummary, CourseWithDetails };

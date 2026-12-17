@@ -3,8 +3,10 @@ import {
   createSectionAction,
   moveLectureAction,
   moveSectionAction,
+  removeLectureFileAction,
   updateLectureAction,
   updateSectionAction,
+  uploadLectureFileAction,
 } from "@/app/dashboard/courses/actions";
 import type { CourseWithDetails } from "@/lib/data/types";
 
@@ -13,6 +15,13 @@ const KINDS = [
   { value: "pdf", label: "ملف PDF" },
   { value: "exam", label: "امتحان" },
 ];
+
+function fileSize(bytes: number | null | undefined): string {
+  if (!bytes) return "";
+  if (bytes < 1024) return `${bytes} بايت`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} ك.ب`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} م.ب`;
+}
 
 function MoveForm({
   action,
@@ -48,8 +57,8 @@ export function CourseSections({ course }: { course: CourseWithDetails }) {
     <section id="sections" className="mt-10">
       <h2 className="text-lg font-bold">الأقسام والمحاضرات</h2>
       <p className="mt-1 max-w-2xl text-[14px] leading-relaxed text-ink-soft">
-        ترتيب الأقسام والمحاضرات هو اللي الطالب بيشوفه. المحاضرة هنا بيانات بس: العنوان، النوع، المدة، ومسار الملف
-        على التخزين. الرفع والتشغيل في تطبيق الموبايل، مش على الويب.
+        ترتيب الأقسام والمحاضرات هو اللي الطالب بيشوفه. ملف المحاضرة (PDF) بيترفع هنا على تخزين خاص، والطالب
+        بيفتحه من تطبيق الموبايل بلينك موقّع قصير الأجل. مفيش أي رابط عام للملف.
       </p>
 
       {course.sections.length === 0 ? (
@@ -132,14 +141,7 @@ export function CourseSections({ course }: { course: CourseWithDetails }) {
                           <input type="checkbox" name="isPreview" defaultChecked={lecture.isPreview} className="size-4 accent-ink" />
                           معاينة مجانية
                         </label>
-                        <input
-                          name="storagePath"
-                          defaultValue={lecture.storagePath ?? ""}
-                          aria-label="مسار الملف على التخزين"
-                          dir="ltr"
-                          placeholder="lectures/..."
-                          className="field-input min-w-[12rem] flex-1"
-                        />
+                        <input type="hidden" name="storagePath" value={lecture.storagePath ?? ""} />
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <button type="submit" className="btn btn-quiet btn-sm">
@@ -147,6 +149,47 @@ export function CourseSections({ course }: { course: CourseWithDetails }) {
                         </button>
                       </div>
                     </form>
+
+                    <div className="mt-2 border-t border-line pt-2">
+                      <p className="text-[12.5px] text-ink-soft">
+                        {lecture.storagePath ? (
+                          <>
+                            الملف: <span className="font-semibold text-ink">{lecture.fileName ?? "بدون اسم"}</span>
+                            {lecture.fileSize ? <span className="num"> · {fileSize(lecture.fileSize)}</span> : null}
+                          </>
+                        ) : (
+                          "مفيش ملف مرفوع على المحاضرة دي."
+                        )}
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-end gap-2">
+                        <form action={uploadLectureFileAction} className="flex flex-wrap items-end gap-2">
+                          <input type="hidden" name="courseId" value={courseId} />
+                          <input type="hidden" name="lectureId" value={lecture.id} />
+                          <label className="text-[12.5px] text-ink-soft">
+                            {lecture.storagePath ? "استبدال الملف" : "رفع ملف PDF"}
+                            <input
+                              type="file"
+                              name="file"
+                              accept="application/pdf,.pdf"
+                              required
+                              className="mt-1 block text-[12.5px]"
+                            />
+                          </label>
+                          <button type="submit" className="btn btn-quiet btn-sm">
+                            رفع
+                          </button>
+                        </form>
+                        {lecture.storagePath ? (
+                          <form action={removeLectureFileAction}>
+                            <input type="hidden" name="courseId" value={courseId} />
+                            <input type="hidden" name="lectureId" value={lecture.id} />
+                            <button type="submit" className="btn btn-quiet btn-sm text-[#8a2b18]">
+                              إزالة الملف
+                            </button>
+                          </form>
+                        ) : null}
+                      </div>
+                    </div>
 
                     <div className="mt-2 flex flex-wrap gap-2">
                       <MoveForm
@@ -201,13 +244,6 @@ export function CourseSections({ course }: { course: CourseWithDetails }) {
                       <input type="checkbox" name="isPreview" className="size-4 accent-ink" />
                       معاينة مجانية
                     </label>
-                    <input
-                      name="storagePath"
-                      aria-label="مسار الملف على التخزين"
-                      dir="ltr"
-                      placeholder="lectures/..."
-                      className="field-input min-w-[12rem] flex-1"
-                    />
                     <button type="submit" className="btn btn-secondary btn-sm">
                       إضافة محاضرة
                     </button>

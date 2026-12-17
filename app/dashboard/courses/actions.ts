@@ -11,8 +11,10 @@ import {
   moveSection,
   slugTaken,
   updateCourse,
+  setLectureFile,
   updateLecture,
   updateSection,
+  uploadLectureFile,
 } from "@/lib/data";
 import type { CourseInput, LectureInput, LectureKind, SectionInput } from "@/lib/data/types";
 
@@ -199,6 +201,49 @@ export async function createLectureAction(formData: FormData): Promise<void> {
     redirect(`/dashboard/courses/${courseId}?error=failed#sections`);
   }
 
+  refresh(courseId);
+  redirect(`/dashboard/courses/${courseId}?saved=1#sections`);
+}
+
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
+
+export async function uploadLectureFileAction(formData: FormData): Promise<void> {
+  await guard();
+  const courseId = text(formData, "courseId");
+  const lectureId = text(formData, "lectureId");
+  if (!courseId || !lectureId) redirect("/dashboard/courses");
+  const back = `/dashboard/courses/${courseId}?saved=1#sections`;
+  const fail = (reason: string) => redirect(`/dashboard/courses/${courseId}?error=${reason}#sections`);
+
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) fail("file_missing");
+  const upload = file as File;
+  if (upload.size > MAX_FILE_BYTES) fail("file_too_big");
+  if (upload.type !== "application/pdf" && !upload.name.toLowerCase().endsWith(".pdf")) fail("file_type");
+
+  let stored: { path: string; name: string; size: number };
+  try {
+    stored = await uploadLectureFile(courseId, lectureId, upload);
+    await setLectureFile(lectureId, stored);
+  } catch {
+    fail("upload_failed");
+    return;
+  }
+
+  refresh(courseId);
+  redirect(back);
+}
+
+export async function removeLectureFileAction(formData: FormData): Promise<void> {
+  await guard();
+  const courseId = text(formData, "courseId");
+  const lectureId = text(formData, "lectureId");
+  if (!courseId || !lectureId) redirect("/dashboard/courses");
+  try {
+    await setLectureFile(lectureId, null);
+  } catch {
+    redirect(`/dashboard/courses/${courseId}?error=failed#sections`);
+  }
   refresh(courseId);
   redirect(`/dashboard/courses/${courseId}?saved=1#sections`);
 }

@@ -3,6 +3,10 @@ const ERRORS: Record<string, string> = {
   section_title: "عنوان القسم بالعربي مطلوب.",
   lecture_title: "عنوان المحاضرة بالعربي مطلوب.",
   failed: "لم يتم الحفظ. جرّب مرة أخرى.",
+  file_missing: "اختار ملف الأول.",
+  file_too_big: "الملف أكبر من ٥٠ ميجا.",
+  file_type: "الملفات المسموحة PDF بس.",
+  upload_failed: "الرفع فشل. جرّب تاني، ولو كرر تأكد إن الـ SQL الجديد (0005) متشغّل.",
 };
 
 export function Flash({ saved, error }: { saved?: boolean; error?: string }) {

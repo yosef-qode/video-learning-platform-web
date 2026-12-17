@@ -482,6 +482,32 @@ export async function localCreateLecture(sectionId: string, input: LectureInput)
   });
 }
 
+export async function localUploadLectureFile(
+  courseId: string,
+  lectureId: string,
+  file: File,
+): Promise<{ path: string; name: string; size: number }> {
+  const objectPath = `lectures/${courseId}/${lectureId}.pdf`;
+  const target = path.join(process.cwd(), ".data", "lecture-files", objectPath);
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  const bytes = Buffer.from(await file.arrayBuffer());
+  await fs.writeFile(target, bytes);
+  return { path: objectPath, name: file.name, size: bytes.length };
+}
+
+export async function localSetLectureFile(
+  lectureId: string,
+  file: { path: string; name: string; size: number } | null,
+): Promise<void> {
+  await updateStore((store) => {
+    const lecture = store.lectures.find((item) => item.id === lectureId);
+    if (!lecture) throw new Error("lecture_not_found");
+    lecture.storagePath = file?.path ?? undefined;
+    lecture.fileName = file?.name ?? null;
+    lecture.fileSize = file?.size ?? null;
+  });
+}
+
 export async function localUpdateLecture(id: string, input: LectureInput): Promise<void> {
   await updateStore((store) => {
     const lecture = store.lectures.find((item) => item.id === id);
