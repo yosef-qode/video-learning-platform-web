@@ -118,9 +118,11 @@ class AppState extends ChangeNotifier {
       await refresh();
       return null;
     } on AuthException catch (failure) {
-      return _arabic(failure.message);
-    } catch (_) {
-      return 'مش قادرين ندخل دلوقتي. جرّب تاني.';
+      debugPrint('signIn failed: ${failure.statusCode} ${failure.code} ${failure.message}');
+      return _authMessage(failure);
+    } catch (failure) {
+      debugPrint('signIn failed: $failure');
+      return _networkOr(failure, 'مش قادرين ندخل دلوقتي. جرّب تاني.');
     }
   }
 
@@ -128,14 +130,16 @@ class AppState extends ChangeNotifier {
     try {
       final bool signedIn = await Repository.signUp(name, email, password);
       if (!signedIn) {
-        return 'الحساب اتعمل، بس محتاج تأكيد الإيميل قبل الدخول.';
+        return 'الحساب اتعمل، بس محتاج تأكيد الإيميل قبل الدخول. افتح الرسالة اللي وصلتك وجرّب بعدها.';
       }
       await refresh();
       return null;
     } on AuthException catch (failure) {
-      return _arabic(failure.message);
-    } catch (_) {
-      return 'مش قادرين نعمل الحساب دلوقتي. جرّب تاني.';
+      debugPrint('signUp failed: ${failure.statusCode} ${failure.code} ${failure.message}');
+      return _authMessage(failure);
+    } catch (failure) {
+      debugPrint('signUp failed: $failure');
+      return _networkOr(failure, 'مش قادرين نعمل الحساب دلوقتي. جرّب تاني.');
     }
   }
 
@@ -143,19 +147,50 @@ class AppState extends ChangeNotifier {
     await Repository.signOut();
   }
 
-  String _arabic(String message) {
-    final String text = message.toLowerCase();
-    if (text.contains('invalid login')) return 'الإيميل أو كلمة السر غلط.';
-    if (text.contains('email not confirmed')) return 'لازم تأكد الإيميل من الرسالة اللي وصلتك الأول.';
-    if (text.contains('already registered') || text.contains('already been registered')) {
+  /// Turns a Supabase auth failure into a sentence that says what actually
+  /// happened. Anything unmapped keeps the server's own words, so a real error
+  /// is never replaced by a generic one.
+  String _authMessage(AuthException failure) {
+    final String code = (failure.code ?? '').toLowerCase();
+    final String text = failure.message.toLowerCase();
+    bool has(String needle) => code.contains(needle) || text.contains(needle);
+
+    if (has('user_already_exists') || has('email_exists') || has('already registered') || has('already been registered')) {
       return 'الإيميل ده معمول بيه حساب قبل كده. سجّل الدخول بدل ما تعمل حساب.';
     }
-    if (text.contains('password should be at least') || text.contains('password is too short')) {
-      return 'كلمة السر قصيرة. لازم 8 حروف على الأقل.';
+    if (has('over_email_send_rate_limit') || has('rate limit') || has('too many requests')) {
+      return 'بعتنالك رسائل كتير في وقت قصير. استنى شوية وجرّب تاني.';
     }
-    if (text.contains('unable to validate email') || text.contains('invalid email')) {
-      return 'الإيميل مش صحيح.';
+    if (has('signup_disabled') || has('signups not allowed')) {
+      return 'التسجيل مقفول دلوقتي على المنصة. كلّم صاحب المنصة.';
     }
-    return 'حصلت مشكلة. جرّب تاني.';
+    if (has('weak_password') || has('password should be at least') || has('password is too short')) {
+      return 'كلمة السر ضعيفة. لازم 8 حروف على الأقل.';
+    }
+    if (has('email_address_invalid') || has('validation_failed') || has('unable to validate email') || has('is invalid')) {
+      return 'الإيميل مش صحيح. اتأكد منه وجرّب تاني.';
+    }
+    if (has('email not confirmed')) {
+      return 'لازم تأكد الإيميل من الرسالة اللي وصلتك الأول.';
+    }
+    if (has('database error saving new user') || has('database error')) {
+      return 'السيرفر رفض يحفظ الحساب. جرّب تاني، ولو كرر معاك قول لصاحب المنصة إن التسجيل بيرجع خطأ من قاعدة البيانات.';
+    }
+    if (has('invalid login credentials') || has('invalid_credentials')) {
+      return 'الإيميل أو كلمة السر غلط.';
+    }
+    return 'السيرفر رد بخطأ: ${failure.message}';
+  }
+
+  String _networkOr(Object failure, String fallback) {
+    final String text = failure.toString().toLowerCase();
+    if (text.contains('socketexception') ||
+        text.contains('failed host lookup') ||
+        text.contains('clientexception') ||
+        text.contains('timeout') ||
+        text.contains('connection')) {
+      return 'مفيش اتصال بالإنترنت. اتأكد من الشبكة وجرّب تاني.';
+    }
+    return '$fallback ($failure)';
   }
 }
