@@ -5,6 +5,11 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+// Demo signing key, committed on purpose so every build installs over the last
+// one. It is in a public repo, so it is not a secret; a real Play release needs
+// its own key kept out of the repo.
+def demoKeystore = rootProject.file("app/minhaj-demo.jks")
+
 android {
     namespace = "com.qode.minhaj_mobile"
     compileSdk = 34
@@ -29,11 +34,20 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        release {
+            if (demoKeystore.exists()) {
+                storeFile = demoKeystore
+                storePassword = "minhaj-demo-2026"
+                keyAlias = "minhaj"
+                keyPassword = "minhaj-demo-2026"
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.debug
+            signingConfig = demoKeystore.exists() ? signingConfigs.release : signingConfigs.debug
         }
     }
 }

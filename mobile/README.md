@@ -30,3 +30,27 @@ subscription row.
 `.github/workflows/mobile.yml` runs `flutter analyze`, builds a release APK and a web
 build on every push that touches `mobile/`, and attaches the APK to the `mobile-latest`
 release.
+
+## Signing (demo key)
+
+Release builds are signed with a fixed demo keystore committed at
+`mobile/android/app/minhaj-demo.jks`, so each APK installs as an update over the
+previous one instead of asking for an uninstall.
+
+| | |
+|---|---|
+| Keystore | `mobile/android/app/minhaj-demo.jks` (JKS) |
+| Alias | `minhaj` |
+| Store password | `minhaj-demo-2026` |
+| Key password | `minhaj-demo-2026` |
+| Certificate SHA-256 | `9D:EA:74:AC:96:6E:9D:47:D8:47:92:9D:42:0B:64:41:56:7E:7D:23:85:26:26:2E:9F:24:64:7A:F6:6E:6F:D6` |
+
+**This is a demo key for test builds only.** It is committed to a public
+repository, so it is not a secret and anyone can sign an APK with it. A real
+Play Store release needs its own key, generated separately, kept out of the
+repo, and handed to Play App Signing; do not reuse this one for anything that
+ships to users.
+
+Builds published before this key was introduced were signed with a debug key
+that CI regenerated on every run, so the first install of this one needs a
+single uninstall. Every build after that installs over the last one.
