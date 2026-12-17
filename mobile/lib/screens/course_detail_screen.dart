@@ -5,7 +5,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import 'lecture_file_screen.dart';
-import 'player_placeholder_screen.dart';
+import 'test_video_screen.dart';
 
 class CourseDetailScreen extends StatefulWidget {
   const CourseDetailScreen({super.key, required this.courseId});
@@ -174,10 +174,7 @@ class _SectionBlock extends StatelessWidget {
                                 lecture: lecture,
                                 locked: !hasAccess,
                               )
-                            : PlayerPlaceholderScreen(
-                                courseId: detail.course.id,
-                                lecture: lecture,
-                              ),
+                            : TestVideoScreen(lecture: lecture, locked: !hasAccess),
                       ),
                     );
                   },

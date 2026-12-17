@@ -19,6 +19,8 @@ dependencies:
   # 2.7+ needs APIs from a newer Flutter (SurfaceProducer, Matrix4.scaleByDouble);
   # pin the last release that builds on 3.24.
   pdfx: 2.6.0
+  # TEMPORARY: plays the bundled test clip until VdoCipher is wired in.
+  video_player: ^2.9.2
   # 6.4+ asks the Flutter Gradle plugin for compileSdk, which Flutter 3.24 does
   # not inject into plugin modules; 6.3.x pins it itself.
   app_links: 6.3.2
@@ -28,6 +30,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  assets:
+    # TEMPORARY test clip. Replaced by the VdoCipher player; no real lecture is ever bundled.
+    - assets/video/test-clip.mp4
   fonts:
     - family: Cairo
       fonts:
