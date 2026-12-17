@@ -149,3 +149,8 @@ create or replace view public.subscriptions_missing_subject as
   select id, student_email, plan_slug, expires_at
   from public.subscriptions
   where plan_slug = 'subject' and subject_id is null and status = 'active';
+
+-- It names students, so it is for the SQL editor and service role only: the app must not be
+-- able to list other people's rows through it.
+revoke all on public.subscriptions_missing_subject from anon, authenticated;
+grant select on public.subscriptions_missing_subject to service_role;
