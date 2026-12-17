@@ -16,7 +16,9 @@ dependencies:
   http: ^1.2.0
   # Renders PDF pages itself, so the app can paint a watermark over them and
   # expose no share, save or open-in-another-app action.
-  pdfx: ^2.6.0
+  # 2.7+ needs APIs from a newer Flutter (SurfaceProducer, Matrix4.scaleByDouble);
+  # pin the last release that builds on 3.24.
+  pdfx: 2.6.0
   # 6.4+ asks the Flutter Gradle plugin for compileSdk, which Flutter 3.24 does
   # not inject into plugin modules; 6.3.x pins it itself.
   app_links: 6.3.2
