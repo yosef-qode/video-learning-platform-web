@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'data/doh_client.dart';
 import 'env.dart';
 import 'screens/login_screen.dart';
 import 'state/app_state.dart';
@@ -10,7 +11,14 @@ import 'widgets/app_shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Supabase.initialize(url: Env.supabaseUrl, publishableKey: Env.supabaseAnonKey);
+  // Supabase gets a client that falls back to DNS over HTTPS if the phone's
+  // resolver cannot find the project host (some VPNs break it for apps while
+  // the browser still works).
+  await Supabase.initialize(
+    url: Env.supabaseUrl,
+    publishableKey: Env.supabaseAnonKey,
+    httpClient: createSupabaseClient(Uri.parse(Env.supabaseUrl).host),
+  );
   runApp(const MinhajApp());
 }
 
